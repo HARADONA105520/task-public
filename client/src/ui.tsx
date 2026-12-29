@@ -71,7 +71,7 @@ export function Progress({ task }: { task: Task }) {
 }
 
 export function TaskCard({ task, showHolder = false }: { task: Task; showHolder?: boolean }) {
-  const { state, viewer, openTask, holderOf, complete, pass } = useApp();
+  const { state, viewer, openTask, holderOf, categoryOf, complete, pass } = useApp();
   const stuck = stuckDays(task.ballSince, state.today);
   const holder = holderOf(task.holderId);
   const nextStep = task.steps.find((s) => !s.done);
@@ -82,14 +82,15 @@ export function TaskCard({ task, showHolder = false }: { task: Task; showHolder?
       <button type="button" className="card-main" onClick={() => openTask(task.id)}>
         <span className="card-ball">
           <TaskBall task={task} />
-          {showHolder && <span className="court-owner" aria-hidden="true">{holder?.icon}</span>}
         </span>
         <span className="card-body">
           <span className="card-title">{task.title}</span>
           <span className="card-meta">
+            {showHolder && <span className="who">{holder?.icon} {holder?.name}</span>}
+            <span className="sr-only">{categoryOf(task.categoryId)?.name}</span>
             <DueChip task={task} />
             {task.repeat && <span className="repeat">🔁 {repeatLabel(task.repeat)}</span>}
-            {!done && stuck !== null && <span title="同じところにある日数">🐌 {stuck}日</span>}
+            {!done && stuck !== null && <span>🐌 {stuck}日そのまま</span>}
           </span>
           {!done && task.ballNote && <span className="bubble">{task.ballNote}</span>}
           {!done && task.followUpOn && (

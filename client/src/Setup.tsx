@@ -23,12 +23,12 @@ export function Setup({ run, onDone }: { run: Store["run"]; onDone: (viewerId: n
           <span>あなたの呼び名</span>
           <input value={mine} onChange={(e) => setMine(e.target.value)} required maxLength={20} autoFocus />
         </label>
-        <Animals name="mine" value={icons[0]} onChange={(i) => setIcons([i, icons[1]])} label="あなたのキャラ" />
+        <Animals name="mine" value={icons[0]} taken={icons[1]} onChange={(i) => setIcons([i, icons[1]])} label="あなたのキャラ" />
         <label className="field">
           <span>相手の呼び名</span>
           <input value={theirs} onChange={(e) => setTheirs(e.target.value)} required maxLength={20} />
         </label>
-        <Animals name="theirs" value={icons[1]} onChange={(i) => setIcons([icons[0], i])} label="相手のキャラ" />
+        <Animals name="theirs" value={icons[1]} taken={icons[0]} onChange={(i) => setIcons([icons[0], i])} label="相手のキャラ" />
         <label>
           <input type="checkbox" checked={withSamples} onChange={(e) => setWithSamples(e.target.checked)} /> 見本のタスクを入れて始める
         </label>
@@ -38,13 +38,13 @@ export function Setup({ run, onDone }: { run: Store["run"]; onDone: (viewerId: n
   );
 }
 
-function Animals({ name, value, onChange, label }: { name: string; value: string; onChange: (icon: string) => void; label: string }) {
+function Animals({ name, value, taken, onChange, label }: { name: string; value: string; taken: string; onChange: (icon: string) => void; label: string }) {
   return (
     <fieldset className="animals">
       <legend className="sr-only">{label}</legend>
       {MEMBER_ICONS.slice(0, 12).map((i) => (
         <label key={i}>
-          <input className="sr-only" type="radio" name={name} checked={value === i} onChange={() => onChange(i)} aria-label={i} />
+          <input className="sr-only" type="radio" name={name} checked={value === i} disabled={taken === i} onChange={() => onChange(i)} aria-label={i} />
           <span>{i}</span>
         </label>
       ))}

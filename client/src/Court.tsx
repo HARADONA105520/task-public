@@ -24,8 +24,8 @@ export function Court({ tasks }: { tasks: Task[] }) {
             type="button"
             className={`court-ball ${alerts.includes("over") ? "is-over" : alerts.length > 0 ? "is-soon" : ""}`}
             data-ball={t.id}
-            title={t.title}
-            aria-label={`${t.title}${due}`}
+            title={showOwner ? `${t.title}（${holderOf(t.holderId)?.name}）` : t.title}
+            aria-label={`${t.title}、${holderOf(t.holderId)?.name}${due}`}
             onClick={() => openTask(t.id)}
           >
             <TaskBall task={t} />
@@ -91,14 +91,11 @@ function useFlyingBalls(ref: RefObject<HTMLElement | null>, paused: boolean) {
   useLayoutEffect(() => {
     const scene = ref.current;
     if (!scene || paused) return;
-    const origin = scene.getBoundingClientRect();
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const now = new Map<string, { x: number; y: number }>();
     for (const el of scene.querySelectorAll<HTMLElement>("[data-ball]")) {
-      // 動いている途中でも本来の位置を測れるように、いったん止める
-      for (const a of el.getAnimations()) if (a.id === "fly") a.cancel();
-      const rect = el.getBoundingClientRect();
-      const at = { x: rect.left + rect.width / 2 - origin.left, y: rect.top + rect.height / 2 - origin.top };
+      // offset は動きの途中でも本来の位置を返すので、飛んでいる最中に描き直されても、動きを止めずに測れる
+      const at = { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
       const id = el.dataset.ball as string;
       now.set(id, at);
       if (!previous.current || still) continue;
@@ -112,6 +109,7 @@ function useFlyingBalls(ref: RefObject<HTMLElement | null>, paused: boolean) {
       const dy = old.y - at.y;
       const distance = Math.hypot(dx, dy);
       if (distance < 4) continue;
+      for (const a of el.getAnimations()) if (a.id === "fly") a.cancel();
       // 隣にずれるだけなら滑らせ、別の人へ渡ったときだけ高く飛ばす
       const height = distance > 90 ? 70 : 0;
       el.animate(

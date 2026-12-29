@@ -64,9 +64,10 @@ for (const [backend, newDb] of Object.entries(backends)) {
     const { a, callA } = setup();
     const one = callA("createTask", { title: "1", holderId: a }).id;
     const two = callA("createTask", { title: "2", holderId: a }).id;
-    callA("passTask", { id: one, version: 1, newExternalName: "工務店" });
+    callA("passTask", { id: one, version: 1, newExternalName: "工務店", newExternalIcon: "🔧" });
     callA("passTask", { id: two, version: 1, newExternalName: "工務店" });
     assert.equal(callA("getState").holders.filter((h) => h.name === "工務店").length, 1);
+    assert.equal(callA("getState").holders.find((h) => h.name === "工務店")!.icon, "🔧");
   });
 
   test(`${backend}: ` + "相手が先に更新していたら、上書きせずに止まる", () => {

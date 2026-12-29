@@ -122,6 +122,8 @@ button:disabled { cursor: default; }
 .viewer select { min-height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0 8px; max-width: 9em; }
 .tabs { display: flex; order: 3; width: 100%; }
 .tabs button { flex: 1; min-height: 44px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-weight: 700; }
+.tabs button { white-space: nowrap; padding: 0 4px; }
+@media (max-width: 359px) { .tabs button { font-size: 14px; } }
 .tabs button[aria-current] { color: var(--ink); border-color: var(--accent); }
 .page { max-width: 1200px; margin: 0 auto; padding: 16px 16px 110px; }
 .fab {
@@ -140,7 +142,7 @@ button:disabled { cursor: default; }
 .offline { background: var(--danger-bg); color: var(--danger); padding: 8px 16px; font-size: 14px; }
 
 /* ---- コート（絵で見せる場所） ---- */
-.court-scene { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.court-scene { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .pitch {
   grid-column: 1 / -1;
   display: grid;
@@ -245,6 +247,7 @@ button:disabled { cursor: default; }
 .due-soon { background: var(--warn-bg); color: var(--warn); }
 .due-none { background: none; padding: 0; color: var(--muted); }
 .category { padding-left: 7px; border-left: 4px solid; border-radius: 3px; }
+.who { color: var(--ink); font-weight: 700; }
 .card-ball { position: relative; flex: none; height: 42px; }
 .bubble { position: relative; justify-self: start; max-width: 100%; margin-left: 6px; padding: 5px 12px; border-radius: 14px; background: var(--sunken); font-size: 15px; overflow-wrap: anywhere; }
 .bubble::before { content: ""; position: absolute; left: -7px; top: 10px; border: 5px solid transparent; border-right-color: var(--sunken); border-left: 0; border-right-width: 8px; }
@@ -345,6 +348,9 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; margin:
   background: var(--surface);
 }
 .follow-edit input { width: auto; }
+.new-external { display: flex; align-items: flex-end; gap: 10px; }
+.new-external .field { flex: 1; }
+.form .new-external .icon-picker { width: auto; }
 .picker { display: flex; flex-wrap: wrap; gap: 8px; }
 .pick { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 22px; justify-self: start; }
 .pick:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
@@ -362,6 +368,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; margin:
 .animals { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: -6px; }
 .animals span:not(.sr-only) { display: grid; place-items: center; height: 48px; border-radius: 14px; font-size: 28px; cursor: pointer; border: 3px solid transparent; }
 .animals :checked + span { background: var(--field); border-color: var(--accent); }
+.animals :disabled + span { opacity: 0.25; cursor: default; }
 .animals :focus-visible + span { outline: 3px solid var(--p2); }
 .welcome-play { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-radius: 24px; background: var(--field); font-size: 60px; line-height: 1; }
 .welcome-play i { width: 30px; height: 30px; border-radius: 50%; background: var(--p1); animation: rally 1.1s ease-in-out infinite alternate; }

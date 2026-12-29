@@ -399,6 +399,7 @@ export const Actions = {
         version: id,
         toId: id.optional(),
         newExternalName: name.optional(),
+        newExternalIcon: iconIn(EXTERNAL_ICONS).optional(),
         message: ballNote,
         followUpOn: date.nullable().default(null),
       })
@@ -408,7 +409,7 @@ export const Actions = {
       return transaction(ctx.db, () => {
         const task = getFreshTask(ctx.db, args.id, args.version);
         requireOpen(task);
-        const toId = args.toId ?? insertExternal(ctx.db, args.newExternalName as string);
+        const toId = args.toId ?? insertExternal(ctx.db, args.newExternalName as string, args.newExternalIcon);
         if (toId === task.holder_id) throw new UserError("すでにその人がタマを持っています");
         passBall(ctx, task, toId, args.message, args.followUpOn, watcherId);
         return { toId };
@@ -592,7 +593,7 @@ export const Actions = {
     request: z.object({ id: id.optional(), name, color, icon: iconIn(CATEGORY_ICONS).default("✨"), archived: z.boolean().default(false) }),
     handler(ctx, args) {
       viewer(ctx);
-      if (ctx.db.prepare("SELECT 1 FROM categories WHERE name = ? AND id != ?").get(args.name, args.id ?? 0)) {
+      if (!args.archived && ctx.db.prepare("SELECT 1 FROM categories WHERE name = ? AND id != ?").get(args.name, args.id ?? 0)) {
         throw new UserError("同じ名前のカテゴリがすでにあります");
       }
       if (args.id === undefined) {

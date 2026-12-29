@@ -123,6 +123,7 @@ export type AppContext = {
   complete: (id: number) => Promise<boolean>;
   /** タマを渡す。うまくいったら true */
   pass: (task: Task, args: Omit<ActionArgs<"passTask">, "id" | "version">) => Promise<boolean>;
+  remove: (task: Task) => Promise<void>;
   /** ダイアログが開いている間は、後ろの動きを止めておく */
   paused: boolean;
 };

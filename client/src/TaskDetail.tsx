@@ -1,12 +1,13 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { repeatLabel } from "../../shared/dates.ts";
+import { EXTERNAL_ICONS } from "../../shared/icons.ts";
 import { callAction, type Step, type Task, type TaskEvent } from "./api.ts";
 import { dateLabel, dateTimeLabel, sinceLabel } from "./format.ts";
 import { useApp } from "./store.ts";
-import { Ball, CategoryTag, DueChip, HolderPicker, Modal, Progress } from "./ui.tsx";
+import { Ball, CategoryTag, DueChip, HolderPicker, IconPicker, Modal, Progress } from "./ui.tsx";
 
 export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () => void; onEdit: () => void }) {
-  const { state, run, complete, holderOf } = useApp();
+  const { state, run, complete, remove, holderOf } = useApp();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const holder = holderOf(task.holderId);
   const done = task.status === "done";
@@ -84,9 +85,7 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
             <button
               type="button"
               className="btn btn-danger"
-              onClick={async () => {
-                if (await run("deleteTask", { id: task.id, version: task.version }, "削除しました")) onClose();
-              }}
+              onClick={() => remove(task)}
             >
               {task.repeat && !done ? "今後の繰り返しも含めて削除" : "本当に削除する"}
             </button>
@@ -146,6 +145,7 @@ function PassForm({ task, onPassed }: { task: Task; onPassed: () => void }) {
   const { state, viewer, partner, pass, holderOf } = useApp();
   const [toId, setToId] = useState(task.holderId === viewer.id ? partner.id : viewer.id);
   const [newName, setNewName] = useState("");
+  const [newIcon, setNewIcon] = useState(EXTERNAL_ICONS[0] as string);
   const [message, setMessage] = useState("");
   const [followUpOn, setFollowUpOn] = useState("");
   const isNew = toId === NEW_EXTERNAL;
@@ -154,7 +154,7 @@ function PassForm({ task, onPassed }: { task: Task; onPassed: () => void }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     const passed = await pass(task, {
-      ...(isNew ? { newExternalName: newName } : { toId }),
+      ...(isNew ? { newExternalName: newName, newExternalIcon: newIcon } : { toId }),
       message,
       followUpOn: (external && followUpOn) || null,
     });
@@ -170,10 +170,13 @@ function PassForm({ task, onPassed }: { task: Task; onPassed: () => void }) {
         ＋ 新しい渡し先
       </label>
       {isNew && (
-        <label className="field">
-          <span>渡し先の名前</span>
-          <input value={newName} onChange={(e) => setNewName(e.target.value)} required maxLength={20} autoFocus placeholder="例：小児科" />
-        </label>
+        <div className="new-external">
+          <IconPicker icons={EXTERNAL_ICONS} value={newIcon} onChange={setNewIcon} label="渡し先の絵文字" />
+          <label className="field">
+            <span>渡し先の名前</span>
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} required maxLength={20} autoFocus placeholder="例：小児科" />
+          </label>
+        </div>
       )}
       <label className="field">
         <span>ひとこと（任意）</span>

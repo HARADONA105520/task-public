@@ -44,6 +44,30 @@ export function App() {
   );
 }
 
+/**
+ * カードが繰り上がったりダイアログが閉じたりした直後に、二度押しの2回目が別のものに当たるのを防ぐ。
+ * 同じボタンを続けて押すのは止めない（カレンダーの「次の月」など）。
+ */
+function useDoubleTapGuard() {
+  useEffect(() => {
+    let last: { target: Element; x: number; y: number; time: number } | null = null;
+    const guard = (e: MouseEvent) => {
+      const target = e.target as Element;
+      // キーボードでの操作（detail が 0）と、ラベルから入力欄へ伝わるクリックは対象外
+      if (e.detail === 0 || last?.target.closest("label")?.contains(target)) return;
+      const near = last && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 20 && e.timeStamp - last.time < 500;
+      if (last && near && !last.target.contains(target) && !target.contains(last.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      last = { target, x: e.clientX, y: e.clientY, time: e.timeStamp };
+    };
+    document.addEventListener("click", guard, true);
+    return () => document.removeEventListener("click", guard, true);
+  }, []);
+}
+
 function ToastView({ store: { toast, setToast } }: { store: Store }) {
   const ref = useRef<HTMLDivElement>(null);
   // ダイアログより手前に出すため、popover を開き直して一番上に置く
@@ -73,10 +97,14 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
   const [panel, setPanel] = useState<Panel | null>(null);
   const [show, setShow] = useState<(Show & { no: number }) | null>(null);
   const play = (next: Show) => setShow({ ...next, no: Date.now() });
-  const completing = useRef(false);
-  // ダイアログを開くと後ろの「取り消す」は押せなくなるので、お知らせごと片づける
+  const [passedTo, setPassedTo] = useState<number | null>(null);
+  const removing = useRef(false);
+  useDoubleTapGuard();
+  // ダイアログを開くと後ろの「取り消す」は押せなくなるので、お知らせごと片づける。演出も、閉じたあとに出直さないように止める
   useEffect(() => {
-    if (panel) setToast((t) => (t?.undo ? null : t));
+    if (!panel) return;
+    setToast((t) => (t?.undo ? null : t));
+    setShow(null);
   }, [panel, setToast]);
   const close = () => setPanel(null);
   const edit = (id: number) => setPanel({ type: "edit", id, loadedAt: Date.now() });
@@ -94,13 +122,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     categoryOf: (id) => state.categories.find((c) => c.id === id),
     ballClass: (h) => (h?.kind === "member" ? (h.id === members[0]?.id ? "ball-1" : "ball-2") : "ball-ext"),
     complete: async (id) => {
-      // 繰り返しタスクは、完了した直後に次回分が同じ場所へ現れる。二度押しで次回分まで完了しないように、少しの間は受け付けない
-      if (completing.current) return false;
-      completing.current = true;
       const result = await run("completeTask", { id });
-      setTimeout(() => {
-        completing.current = false;
-      }, 800);
       if (!result) return false;
       play({ type: "done", holderId: viewer.id });
       setToast({
@@ -112,8 +134,16 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     },
     pass: async (task, args) => {
       const result = await run("passTask", { ...args, id: task.id, version: task.version });
-      if (result) play({ type: "pass", fromId: task.holderId, toId: result.toId });
-      return result !== null;
+      if (!result) return false;
+      play({ type: "pass", fromId: task.holderId, toId: result.toId });
+      setPassedTo(result.toId);
+      return true;
+    },
+    remove: async (task) => {
+      removing.current = true;
+      const result = await run("deleteTask", { id: task.id, version: task.version }, "削除しました");
+      removing.current = false;
+      if (result) close();
     },
     paused: panel !== null,
   };
@@ -127,12 +157,12 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
   }, [mine]);
 
   const panelTask = panel && "id" in panel ? state.tasks.find((t) => t.id === panel.id) : undefined;
-  const editingDeleted = panel?.type === "edit" && !panelTask;
+  const openTaskGone = panel !== null && "id" in panel && !panelTask;
   useEffect(() => {
-    if (!editingDeleted) return;
+    if (!openTaskGone || removing.current) return;
     setPanel(null);
-    setToast({ message: "編集していたタスクは、相手が削除しました", tone: "error" });
-  }, [editingDeleted, setToast]);
+    setToast({ message: "開いていたタスクは、相手が削除しました", tone: "error" });
+  }, [openTaskGone, setToast]);
 
   return (
     <Context value={context}>
@@ -160,6 +190,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
       </main>
       <button type="button" className="fab" onClick={() => setPanel({ type: "new" })}>＋ タスク</button>
 
+      <p className="sr-only" role="status">{passedTo !== null && `タマを${context.holderOf(passedTo)?.name}に渡しました`}</p>
       {show && !panel && <ShowView key={show.no} show={show} onEnd={() => setShow(null)} />}
       {panel?.type === "settings" && <Settings onClose={close} />}
       {panel?.type === "new" && <TaskForm onClose={close} {...(panel.dueOn && { dueOn: panel.dueOn })} />}

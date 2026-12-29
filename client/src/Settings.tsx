@@ -34,7 +34,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
 }
 
 function HolderRow({ holder }: { holder: Holder }) {
-  const { run } = useApp();
+  const { state, run } = useApp();
+  // 2人が同じキャラになると、誰から誰へ渡ったか分からなくなる
+  const taken = state.holders.find((h) => h.kind === "member" && h.id !== holder.id)?.icon;
   const [name, setName] = useState(holder.name);
   const [icon, setIcon] = useState(holder.icon);
   const changed = name !== holder.name || icon !== holder.icon;
@@ -46,7 +48,7 @@ function HolderRow({ holder }: { holder: Holder }) {
         void run("saveHolder", { id: holder.id, name, icon }, "保存しました");
       }}
     >
-      <IconPicker icons={holder.kind === "member" ? MEMBER_ICONS : EXTERNAL_ICONS} value={icon} onChange={setIcon} label={`${holder.name}の絵文字`} />
+      <IconPicker icons={holder.kind === "member" ? MEMBER_ICONS.filter((i) => i !== taken) : EXTERNAL_ICONS} value={icon} onChange={setIcon} label={`${holder.name}の絵文字`} />
       <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} aria-label={`${holder.name}の名前`} />
       {changed && <button type="submit" className="btn btn-small btn-primary">保存</button>}
       {holder.kind === "external" && !changed && (
