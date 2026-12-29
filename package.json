@@ -1,0 +1,37 @@
+{
+  "name": "tama-doko",
+  "version": "0.1.0",
+  "private": true,
+  "description": "家族の共有タスクで「いまタマがどこにあるか」が分かるアプリ",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "npm run build && node server/src/server.ts",
+    "build": "node client/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"server/test/*.test.ts\"",
+    "build:demo": "node client/build.mjs --demo"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  },
+  "imports": {
+    "#transport": {
+      "demo": "./client/src/transport-demo.ts",
+      "default": "./client/src/transport-http.ts"
+    }
+  }
+}
