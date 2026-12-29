@@ -22,8 +22,9 @@ function fromUtc(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/** 実在する日付か。打ち間違い（9999年など）で計算が終わらなくなるのを防ぐため、2000〜2099年に限る */
 export function isValidDate(date: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) && fromUtc(toUtc(date)) === date;
+  return /^20\d{2}-\d{2}-\d{2}$/.test(date) && fromUtc(toUtc(date)) === date;
 }
 
 export function todayInTokyo(now: Date = new Date()): string {

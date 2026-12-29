@@ -25,10 +25,11 @@ function readViewer(): number | null {
 
 export function useStore() {
   const [state, setState] = useState<AppState | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [savedViewer, setSavedViewer] = useState(readViewer);
   const requestNo = useRef(0);
+  const inFlight = useRef(new Set<string>());
 
   const refresh = useCallback(async () => {
     const no = ++requestNo.current;
@@ -37,10 +38,10 @@ export function useStore() {
       // 遅れて届いた古い返事で、新しい表示を戻さない
       if (no === requestNo.current) {
         setState(next);
-        setOffline(false);
+        setLoadError(null);
       }
-    } catch {
-      if (no === requestNo.current) setOffline(true);
+    } catch (error) {
+      if (no === requestNo.current) setLoadError(error instanceof ApiError ? error.message : "読み込めませんでした");
     }
   }, []);
 
@@ -75,9 +76,12 @@ export function useStore() {
   const viewer = state?.holders.find((h) => h.kind === "member" && h.id === savedViewer) ?? null;
   const viewerId = viewer?.id ?? null;
 
-  /** 操作して画面を更新する。失敗したらお知らせを出して null を返す */
+  /** 操作して画面を更新する。失敗したらお知らせを出して null を返す。同じ操作の二度押しは無視する */
   const run = useCallback(
     async <K extends ActionName>(action: K, args: ActionArgs<K>, done?: string): Promise<ActionResult<K> | null> => {
+      const key = JSON.stringify([action, args]);
+      if (inFlight.current.has(key)) return null;
+      inFlight.current.add(key);
       try {
         const result = await callAction(viewerId, action, args);
         await refresh();
@@ -85,14 +89,16 @@ export function useStore() {
         return result;
       } catch (error) {
         setToast({ message: error instanceof ApiError ? error.message : "うまくいきませんでした", tone: "error" });
-        void refresh();
+        await refresh();
         return null;
+      } finally {
+        inFlight.current.delete(key);
       }
     },
     [viewerId, refresh],
   );
 
-  return { state, offline, toast, setToast, viewer, chooseViewer, run };
+  return { state, loadError, toast, setToast, viewer, chooseViewer, run };
 }
 
 export type Store = ReturnType<typeof useStore>;
@@ -109,7 +115,8 @@ export type AppContext = {
   categoryOf: (id: number | null) => Category | undefined;
   /** 人ごとのタマの色（誰の画面で見ても同じ） */
   ballClass: (holder: Holder | undefined) => string;
-  complete: (id: number) => Promise<void>;
+  /** 完了にする。うまくいったら true */
+  complete: (id: number) => Promise<boolean>;
 };
 
 export const Context = createContext<AppContext | null>(null);

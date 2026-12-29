@@ -30,7 +30,7 @@ export async function callAction<K extends ActionName>(
   try {
     body = (await send({ action, args, viewerId })) as typeof body;
   } catch {
-    throw new ApiError("サーバーにつながりません", "offline");
+    throw new ApiError("サーバーにつながりません。つながりしだい、自動で更新します", "offline");
   }
   if (body.error) throw new ApiError(body.error.message, body.error.code);
   return body.result as ActionResult<K>;

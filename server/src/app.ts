@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { isIP } from "node:net";
 import { join } from "node:path";
 import { z } from "zod";
 import { runAction } from "./dispatch.ts";
@@ -60,11 +61,11 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, db: Db) {
   }
 }
 
-export function createApp(db: Db, allowedHosts: string[] | null): Server {
+export function createApp(db: Db): Server {
   return createServer(async (req, res) => {
-    // 手元だけで動かすときは、別のドメイン名を使ったアクセス（DNS rebinding）を断る
+    // localhost か IP アドレスでのアクセスだけ受ける。よそのサイトが自分のドメイン名をこのPCに向けて操作する手口（DNS rebinding）を防ぐため
     const hostname = (req.headers.host ?? "").replace(/:\d+$/, "");
-    if (allowedHosts && !allowedHosts.includes(hostname)) {
+    if (hostname !== "localhost" && !isIP(hostname)) {
       res.writeHead(403).end();
       return;
     }

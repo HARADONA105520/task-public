@@ -16,15 +16,15 @@ const TABS = [
   { key: "calendar", label: "カレンダー" },
 ] as const;
 
-type Panel = { type: "task" | "edit"; id: number } | { type: "new"; dueOn?: string } | { type: "settings" };
+type Panel = { type: "task"; id: number } | { type: "edit"; id: number; loadedAt: number } | { type: "new"; dueOn?: string } | { type: "settings" };
 
 export function App() {
   const store = useStore();
-  const { state, offline, viewer, chooseViewer, run } = store;
+  const { state, loadError, viewer, chooseViewer, run } = store;
   const members = state?.holders.filter((h) => h.kind === "member") ?? [];
   return (
     <>
-      {offline && <p className="offline" role="alert">サーバーにつながりません。つながりしだい、自動で更新します。</p>}
+      {loadError && <p className="offline" role="alert">{loadError}</p>}
       {!state ? null : members.length === 0 ? (
         <Setup run={run} onDone={chooseViewer} />
       ) : !viewer ? (
@@ -70,7 +70,13 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
   const { run, setToast, chooseViewer } = store;
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("board");
   const [panel, setPanel] = useState<Panel | null>(null);
+  const completing = useRef(false);
+  // ダイアログを開くと後ろの「取り消す」は押せなくなるので、お知らせごと片づける
+  useEffect(() => {
+    if (panel) setToast((t) => (t?.undo ? null : t));
+  }, [panel, setToast]);
   const close = () => setPanel(null);
+  const edit = (id: number) => setPanel({ type: "edit", id, loadedAt: Date.now() });
 
   const members = state.holders.filter((h) => h.kind === "member");
   const partner = members.find((h) => h.id !== viewer.id) as AppContext["partner"];
@@ -85,13 +91,20 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     categoryOf: (id) => state.categories.find((c) => c.id === id),
     ballClass: (h) => (h?.kind === "member" ? (h.id === members[0]?.id ? "ball-1" : "ball-2") : "ball-ext"),
     complete: async (id) => {
+      // 繰り返しタスクは、完了した直後に次回分が同じ場所へ現れる。二度押しで次回分まで完了しないように、少しの間は受け付けない
+      if (completing.current) return false;
+      completing.current = true;
       const result = await run("completeTask", { id });
-      if (!result) return;
+      setTimeout(() => {
+        completing.current = false;
+      }, 800);
+      if (!result) return false;
       setToast({
         message: result.nextDueOn ? `完了！ 次回は${dateLabel(result.nextDueOn)}です` : "完了！",
         tone: "ok",
         undo: () => void run("reopenTask", { id }),
       });
+      return true;
     },
   };
 
@@ -104,6 +117,12 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
   }, [mine]);
 
   const panelTask = panel && "id" in panel ? state.tasks.find((t) => t.id === panel.id) : undefined;
+  const editingDeleted = panel?.type === "edit" && !panelTask;
+  useEffect(() => {
+    if (!editingDeleted) return;
+    setPanel(null);
+    setToast({ message: "編集していたタスクは、相手が削除しました", tone: "error" });
+  }, [editingDeleted, setToast]);
 
   return (
     <Context value={context}>
@@ -134,9 +153,9 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
       {panel?.type === "settings" && <Settings onClose={close} />}
       {panel?.type === "new" && <TaskForm onClose={close} {...(panel.dueOn && { dueOn: panel.dueOn })} />}
       {panel?.type === "task" && panelTask && (
-        <TaskDetail key={panelTask.id} task={panelTask} onClose={close} onEdit={() => setPanel({ type: "edit", id: panelTask.id })} />
+        <TaskDetail key={panelTask.id} task={panelTask} onClose={close} onEdit={() => edit(panelTask.id)} />
       )}
-      {panel?.type === "edit" && panelTask && <TaskForm key={panelTask.id} task={panelTask} onClose={close} />}
+      {panel?.type === "edit" && panelTask && <TaskForm key={panel.loadedAt} task={panelTask} onClose={close} onReload={() => edit(panelTask.id)} />}
     </Context>
   );
 }

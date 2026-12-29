@@ -84,7 +84,7 @@ const taskFields = {
     .nullable()
     .default(null),
 };
-const stepTitle = z.string().trim().min(1).max(80, "手順は80文字までです");
+const stepTitle = z.string().trim().min(1, "手順の名前を入れてください").max(80, "手順は80文字までです");
 const ballNote = z.string().trim().max(100, "ひとことは100文字までです").default("");
 
 // ---- 共通の処理 ------------------------------------------------------------
@@ -213,8 +213,11 @@ function passBall(ctx: Ctx, task: TaskRow, toId: number, message: string, follow
 }
 
 function insertExternal(db: Db, externalName: string): number {
+  if (db.prepare("SELECT 1 FROM holders WHERE kind = 'member' AND name = ?").get(externalName)) {
+    throw new UserError("家族と同じ名前は使えません");
+  }
   const existing = db
-    .prepare("SELECT id FROM holders WHERE kind = 'external' AND name = ?")
+    .prepare("SELECT id FROM holders WHERE kind = 'external' AND name = ? ORDER BY archived")
     .get(externalName) as { id: number } | undefined;
   if (existing) {
     db.prepare("UPDATE holders SET archived = 0 WHERE id = ?").run(existing.id);
@@ -337,9 +340,10 @@ export const Actions = {
       return transaction(db, () => {
         const task = getFreshTask(db, args.id, args.version);
         requireOpen(task);
-        // 期限を変えていなければ、もともとの「日」を保つ（31日始まりの毎月タスクが28日に固定されるのを防ぐ）
-        const anchorDay =
-          args.dueOn === task.due_on && task.repeat_anchor_day ? task.repeat_anchor_day : args.dueOn && dayOfMonth(args.dueOn);
+        // 期限も繰り返しの単位も同じなら、もともとの「日」を保つ（31日始まりの毎月タスクが28日に固定されるのを防ぐ）
+        const sameCycle = args.dueOn === task.due_on && args.repeat?.unit === task.repeat_unit;
+        const monthly = args.repeat?.unit === "month" || args.repeat?.unit === "year";
+        const anchorDay = sameCycle && monthly ? task.repeat_anchor_day : args.dueOn && dayOfMonth(args.dueOn);
         db.prepare(
           `UPDATE tasks SET title = ?, note = ?, category_id = ?, due_on = ?,
              repeat_unit = ?, repeat_every = ?, repeat_anchor_day = ? WHERE id = ?`,
@@ -515,6 +519,8 @@ export const Actions = {
           }
         }
         db.prepare("UPDATE tasks SET status = 'doing', done_at = NULL, next_task_id = NULL WHERE id = ?").run(task.id);
+        // 完了している間に渡し先が選択肢から外されていたら、戻す
+        db.prepare("UPDATE holders SET archived = 0 WHERE id = ?").run(task.holder_id);
         touch(ctx, task.id);
         addEvent(ctx, task.id, "reopened");
         return { ok: true };
@@ -574,6 +580,9 @@ export const Actions = {
     request: z.object({ id: id.optional(), name, color, archived: z.boolean().default(false) }),
     handler(ctx, args) {
       viewer(ctx);
+      if (ctx.db.prepare("SELECT 1 FROM categories WHERE name = ? AND id != ?").get(args.name, args.id ?? 0)) {
+        throw new UserError("同じ名前のカテゴリがすでにあります");
+      }
       if (args.id === undefined) {
         const r = ctx.db.prepare("INSERT INTO categories (name, color) VALUES (?, ?)").run(args.name, args.color);
         return { id: Number(r.lastInsertRowid) };

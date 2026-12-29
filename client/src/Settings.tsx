@@ -4,7 +4,7 @@ import { useApp } from "./store.ts";
 import { Ball, Modal } from "./ui.tsx";
 
 export function Settings({ onClose }: { onClose: () => void }) {
-  const { state } = useApp();
+  const { state, run } = useApp();
   const active = state.holders.filter((h) => !h.archived);
   return (
     <Modal title="設定" onClose={onClose}>
@@ -20,6 +20,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
       <section>
         <h3>カテゴリ</h3>
         {state.categories.filter((c) => !c.archived).map((c) => <CategoryRow key={c.id} category={c} />)}
+        {state.categories.filter((c) => c.archived).map((c) => (
+          <div key={c.id} className="setting-row setting-hidden">
+            <span>{c.name}（隠しています）</span>
+            <button type="button" className="btn btn-quiet" onClick={() => run("saveCategory", { ...c, archived: false }, "カテゴリを戻しました")}>戻す</button>
+          </div>
+        ))}
         <CategoryRow key={`new-${state.categories.length}`} />
       </section>
     </Modal>

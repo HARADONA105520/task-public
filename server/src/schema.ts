@@ -1,4 +1,4 @@
-// DBの形。Muse の Space へ移すときは、これを Drizzle の sqliteTable に書き写す（docs/muse-space.md）。
+// DBの形。Muse の Space へ移すときは、これを Drizzle の sqliteTable に書き写す（docs/design.md）。
 
 export const SCHEMA_VERSION = 1;
 

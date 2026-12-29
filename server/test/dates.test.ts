@@ -13,6 +13,7 @@ test("存在しない日付を断る", () => {
   assert.equal(isValidDate("2028-02-29"), true);
   assert.equal(isValidDate("2027-02-29"), false);
   assert.equal(isValidDate("2027-1-1"), false);
+  assert.equal(isValidDate("9999-12-31"), false);
 });
 
 test("月をまたぐ計算は月末に合わせる", () => {

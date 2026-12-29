@@ -248,6 +248,9 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; margin:
 .history time { flex: none; width: 6.5em; color: var(--muted); }
 .detail-foot { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
 
+.changed { display: grid; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: 15px; }
+.changed div { display: flex; flex-wrap: wrap; gap: 8px; }
+.changed .btn { color: var(--ink); }
 .form { display: grid; gap: 16px; }
 .pass { gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
 .pass h3 { margin: 0; }
@@ -269,6 +272,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; margin:
 .pick-new { border-style: dashed; }
 .step-edit { display: flex; margin-bottom: 6px; }
 .setting-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.setting-hidden { color: var(--muted); justify-content: space-between; }
 .setting-row input[type="color"] { flex: none; width: 40px; height: 40px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: none; }
 
 /* ---- はじめ ---- */

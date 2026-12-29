@@ -4,35 +4,12 @@
 import initSqlJs, { type Database } from "sql.js";
 import wasmUrl from "sql.js/dist/sql-wasm-browser.wasm";
 import { runAction } from "../../server/src/dispatch.ts";
+import { adapt } from "../../server/src/db-sqljs.ts";
 import { type Db, prepareDb, UserError } from "../../server/src/runtime.ts";
 import type { Request } from "./transport-http.ts";
 
 const DB_KEY = "tama-doko:demo-db";
 const sqlReady = initSqlJs({ locateFile: () => wasmUrl });
-
-function adapt(raw: Database): Db {
-  return {
-    exec: (sql) => void raw.exec(sql),
-    prepare(sql) {
-      const all = (params: (string | number | null)[]) => {
-        const statement = raw.prepare(sql, params);
-        const rows: Record<string, unknown>[] = [];
-        while (statement.step()) rows.push(statement.getAsObject());
-        statement.free();
-        return rows;
-      };
-      return {
-        get: (...params) => all(params)[0],
-        all: (...params) => all(params),
-        run(...params) {
-          raw.run(sql, params);
-          const changes = raw.getRowsModified();
-          return { changes, lastInsertRowid: raw.exec("SELECT last_insert_rowid()")[0]?.values[0]?.[0] as number };
-        },
-      };
-    },
-  };
-}
 
 function encode(bytes: Uint8Array): string {
   let text = "";
@@ -44,15 +21,15 @@ let current: { saved: string | null; raw: Database; db: Db } | null = null;
 
 export async function send({ action, args, viewerId }: Request): Promise<unknown> {
   const SQL = await sqlReady;
-  // 別のタブで変更されていたら、読み直す
-  const saved = localStorage.getItem(DB_KEY);
-  if (!current || current.saved !== saved) {
-    current?.raw.close();
-    const raw = new SQL.Database(saved ? Uint8Array.from(atob(saved), (c) => c.charCodeAt(0)) : null);
-    current = { saved, raw, db: adapt(raw) };
-    prepareDb(current.db);
-  }
   try {
+    // 別のタブで変更されていたら、読み直す
+    const saved = localStorage.getItem(DB_KEY);
+    if (!current || current.saved !== saved) {
+      current?.raw.close();
+      const raw = new SQL.Database(saved ? Uint8Array.from(atob(saved), (c) => c.charCodeAt(0)) : null);
+      current = { saved, raw, db: adapt(raw) };
+      prepareDb(current.db);
+    }
     // 通常版と同じ条件になるように、JSON を通した値を渡す
     const result = runAction({ db: current.db, viewerId, now: () => new Date() }, action, JSON.parse(JSON.stringify(args)));
     if (!action.startsWith("get")) {
@@ -66,11 +43,12 @@ export async function send({ action, args, viewerId }: Request): Promise<unknown
     if (error instanceof UserError) return { error: { code: error.code, message: error.message } };
     current = null;
     console.error(error);
-    return { error: { code: "internal", message: "保存できませんでした" } };
+    return { error: { code: "internal", message: "この端末のブラウザーのデータを読み書きできませんでした。プライベートブラウズを使っている場合は、通常の画面で開いてください" } };
   }
 }
 
 export const resetDemo: (() => void) | null = () => {
+  if (!confirm("入力した内容をすべて消して、最初からやり直しますか？")) return;
   localStorage.removeItem(DB_KEY);
   localStorage.removeItem("tama-doko:viewer");
   location.reload();

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { repeatLabel } from "../../shared/dates.ts";
 import type { Holder, Task } from "./api.ts";
 import { dateLabel, dueInfo, sinceLabel } from "./format.ts";
@@ -115,9 +115,11 @@ export function TaskCard({ task, showHolder = false }: { task: Task; showHolder?
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // 画面から消える前に close() を呼ぶと、開く前にいた場所へフォーカスが戻る（useEffect では間に合わない）
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => dialog?.close();
   }, []);
   return (

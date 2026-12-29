@@ -19,13 +19,15 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
   for (let d = start; d <= last || weekday(d) !== 0; d = addDays(d, 1)) days.push(d);
   const end = days[days.length - 1] as string;
 
+  // 過ぎた回は飛ばされるので、予告は今日からの分だけ出す
+  const from = start < state.today ? state.today : start;
   const entries = new Map<string, Entry[]>();
   const add = (date: string, entry: Entry) => entries.set(date, [...(entries.get(date) ?? []), entry]);
   for (const task of state.tasks) {
     if (!task.dueOn) continue;
     add(task.dueOn, { task, upcoming: false });
     if (task.repeat && task.status !== "done") {
-      for (const date of futureOccurrences(task.dueOn, task.repeat, start, end)) add(date, { task, upcoming: true });
+      for (const date of futureOccurrences(task.dueOn, task.repeat, from, end)) add(date, { task, upcoming: true });
     }
   }
 

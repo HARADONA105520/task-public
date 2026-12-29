@@ -16,10 +16,12 @@ const REPEATS: { value: string; label: string; unit: RepeatUnit; every: number }
   { value: "year-1", label: "毎年", unit: "year", every: 1 },
 ];
 
-export function TaskForm({ task, dueOn: initialDue, onClose }: { task?: Task; dueOn?: string; onClose: () => void }) {
+type Props = { task?: Task; dueOn?: string; onClose: () => void; onReload?: () => void };
+
+export function TaskForm({ task, dueOn: initialDue, onClose, onReload }: Props) {
   const { state, viewer, run, holderOf } = useApp();
   // 開いた時点の版を覚えておき、編集中に相手が更新していたら保存時に気づけるようにする
-  const [version] = useState(task?.version);
+  const [version, setVersion] = useState(task?.version);
   const [title, setTitle] = useState(task?.title ?? "");
   const [note, setNote] = useState(task?.note ?? "");
   const [categoryId, setCategoryId] = useState(task?.categoryId ?? null);
@@ -32,6 +34,16 @@ export function TaskForm({ task, dueOn: initialDue, onClose }: { task?: Task; du
   const nextKey = useRef(0);
   const draft = (title = "", id?: number): StepDraft => ({ key: nextKey.current++, title, ...(id !== undefined && { id }) });
   const [steps, setSteps] = useState<StepDraft[]>(() => (task?.steps ?? []).map((s) => draft(s.title, s.id)));
+
+  const changedByOther = task !== undefined && !saving && task.version !== version;
+
+  /** 相手の更新を確認したうえで、いま入力している内容を優先する */
+  function keepMine() {
+    const existing = new Set(task?.steps.map((s) => s.id));
+    // 相手が消した手順は、新しい手順として入れ直す
+    setSteps(steps.map(({ id, ...s }) => (id !== undefined && existing.has(id) ? { ...s, id } : s)));
+    setVersion(task?.version);
+  }
 
   const external = holderOf(holderId)?.kind === "external";
 
@@ -72,7 +84,7 @@ export function TaskForm({ task, dueOn: initialDue, onClose }: { task?: Task; du
       <form className="form" onSubmit={submit}>
         <label className="field">
           <span>タスク名</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} autoFocus />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} data-autofocus />
         </label>
 
         {!task && (
@@ -129,8 +141,8 @@ export function TaskForm({ task, dueOn: initialDue, onClose }: { task?: Task; du
                 autoFocus={s.id === undefined && s.title === ""}
                 onChange={(e) => setSteps(steps.map((x) => (x.key === s.key ? { ...x, title: e.target.value } : x)))}
                 onKeyDown={(e) => {
-                  // 日本語の変換を確定する Enter では、行を増やさない
-                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  // 日本語の変換を確定する Enter では、行を増やさない（Safari では isComposing が false になるので 229 も見る）
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
                   e.preventDefault();
                   if (s.title.trim()) setSteps([...steps.slice(0, i + 1), draft(), ...steps.slice(i + 1)]);
                 }}
@@ -148,7 +160,16 @@ export function TaskForm({ task, dueOn: initialDue, onClose }: { task?: Task; du
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} />
         </label>
 
-        <button type="submit" className="btn btn-primary btn-wide" disabled={saving}>
+        {changedByOther && (
+          <div className="changed" role="alert">
+            編集している間に、相手がこのタスクを更新しました。
+            <div>
+              <button type="button" className="btn btn-small" onClick={onReload}>最新を読み込む</button>
+              <button type="button" className="btn btn-small" onClick={keepMine}>自分の内容を優先する</button>
+            </div>
+          </div>
+        )}
+        <button type="submit" className="btn btn-primary btn-wide" disabled={saving || changedByOther}>
           {task ? "保存する" : "追加する"}
         </button>
       </form>

@@ -17,10 +17,13 @@ function groupOf(task: Task, today: string): (typeof GROUPS)[number] {
 
 export function List() {
   const { state, holderOf } = useApp();
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [pickedCategory, setCategoryId] = useState<number | null>(null);
   const [holder, setHolder] = useState("all");
   const [showDone, setShowDone] = useState(false);
 
+  const categories = state.categories.filter((c) => !c.archived);
+  // 選んでいたカテゴリが隠されたら、すべての表示に戻す
+  const categoryId = categories.some((c) => c.id === pickedCategory) ? pickedCategory : null;
   const tasks = state.tasks.filter(
     (t) =>
       (showDone || t.status !== "done") &&
@@ -35,7 +38,7 @@ export function List() {
           <button type="button" className="chip" aria-pressed={categoryId === null} onClick={() => setCategoryId(null)}>
             すべて
           </button>
-          {state.categories.filter((c) => !c.archived).map((c) => (
+          {categories.map((c) => (
             <button key={c.id} type="button" className="chip" aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)}>
               <i style={{ background: c.color }} />
               {c.name}

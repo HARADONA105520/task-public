@@ -30,14 +30,7 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
             </p>
             {task.ballNote && <p className="note">「{task.ballNote}」</p>}
             {holder?.kind === "external" && (
-              <label className="follow-edit">
-                {holderOf(task.watcherId)?.name}が様子を聞く日
-                <input
-                  type="date"
-                  value={task.followUpOn ?? ""}
-                  onChange={(e) => run("setFollowUp", { id: task.id, version: task.version, followUpOn: e.target.value || null })}
-                />
-              </label>
+              <FollowUpEdit key={task.followUpOn} task={task} />
             )}
           </div>
         </section>
@@ -65,8 +58,7 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
             type="button"
             className="btn btn-primary btn-wide"
             onClick={async () => {
-              await complete(task.id);
-              onClose();
+              if (await complete(task.id)) onClose();
             }}
           >
             {remaining > 0 ? `手順を${remaining}つ残したまま完了にする` : "完了にする"}
@@ -108,11 +100,32 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
   );
 }
 
+function FollowUpEdit({ task }: { task: Task }) {
+  const { run, holderOf } = useApp();
+  // 日付は1文字ずつ入力されるので、途中の値を保存しないように「保存」を押すまで画面側だけで持つ
+  const [date, setDate] = useState(task.followUpOn ?? "");
+  return (
+    <form
+      className="follow-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run("setFollowUp", { id: task.id, version: task.version, followUpOn: date || null }, "様子を聞く日を変えました");
+      }}
+    >
+      <label>
+        {holderOf(task.watcherId)?.name}が様子を聞く日 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      </label>
+      {date !== (task.followUpOn ?? "") && <button type="submit" className="btn btn-small btn-primary">保存</button>}
+    </form>
+  );
+}
+
 function StepItem({ step, disabled }: { step: Step; disabled: boolean }) {
   const { run } = useApp();
   // 保存を待つ間も、押した結果をすぐ見せる
   const [pending, setPending] = useState<boolean | null>(null);
   async function change(done: boolean) {
+    if (pending !== null) return;
     setPending(done);
     await run("setStep", { stepId: step.id, done });
     setPending(null);
@@ -120,7 +133,7 @@ function StepItem({ step, disabled }: { step: Step; disabled: boolean }) {
   return (
     <li>
       <label>
-        <input type="checkbox" checked={pending ?? step.done} disabled={disabled || pending !== null} onChange={(e) => change(e.target.checked)} />
+        <input type="checkbox" checked={pending ?? step.done} disabled={disabled} onChange={(e) => change(e.target.checked)} />
         <span>{step.title}</span>
       </label>
     </li>
