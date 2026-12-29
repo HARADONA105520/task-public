@@ -1,7 +1,8 @@
 import { type FormEvent, useState } from "react";
+import { CATEGORY_ICONS, EXTERNAL_ICONS, MEMBER_ICONS } from "../../shared/icons.ts";
 import type { Category, Holder } from "./api.ts";
 import { useApp } from "./store.ts";
-import { Ball, Modal } from "./ui.tsx";
+import { IconPicker, Modal } from "./ui.tsx";
 
 export function Settings({ onClose }: { onClose: () => void }) {
   const { state, run } = useApp();
@@ -35,18 +36,20 @@ export function Settings({ onClose }: { onClose: () => void }) {
 function HolderRow({ holder }: { holder: Holder }) {
   const { run } = useApp();
   const [name, setName] = useState(holder.name);
+  const [icon, setIcon] = useState(holder.icon);
+  const changed = name !== holder.name || icon !== holder.icon;
   return (
     <form
       className="setting-row"
       onSubmit={(e) => {
         e.preventDefault();
-        void run("saveHolder", { id: holder.id, name }, "保存しました");
+        void run("saveHolder", { id: holder.id, name, icon }, "保存しました");
       }}
     >
-      <Ball holder={holder} size="s" />
+      <IconPicker icons={holder.kind === "member" ? MEMBER_ICONS : EXTERNAL_ICONS} value={icon} onChange={setIcon} label={`${holder.name}の絵文字`} />
       <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} aria-label={`${holder.name}の名前`} />
-      {name !== holder.name && <button type="submit" className="btn btn-small btn-primary">保存</button>}
-      {holder.kind === "external" && name === holder.name && (
+      {changed && <button type="submit" className="btn btn-small btn-primary">保存</button>}
+      {holder.kind === "external" && !changed && (
         <button type="button" className="btn btn-quiet" onClick={() => run("archiveHolder", { id: holder.id }, "選択肢から外しました")}>外す</button>
       )}
     </form>
@@ -56,12 +59,14 @@ function HolderRow({ holder }: { holder: Holder }) {
 function AddHolder() {
   const { run } = useApp();
   const [name, setName] = useState("");
+  const [icon, setIcon] = useState(EXTERNAL_ICONS[0] as string);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (await run("saveHolder", { name }, "追加しました")) setName("");
+    if (await run("saveHolder", { name, icon }, "追加しました")) setName("");
   }
   return (
     <form className="setting-row" onSubmit={submit}>
+      <IconPicker icons={EXTERNAL_ICONS} value={icon} onChange={setIcon} label="新しい渡し先の絵文字" />
       <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} placeholder="例：小児科" aria-label="新しい渡し先の名前" />
       <button type="submit" className="btn btn-small">追加</button>
     </form>
@@ -72,15 +77,17 @@ function CategoryRow({ category }: { category?: Category }) {
   const { run } = useApp();
   const [name, setName] = useState(category?.name ?? "");
   const [color, setColor] = useState(category?.color ?? "#5a7f8c");
-  const changed = !category || name !== category.name || color !== category.color;
+  const [icon, setIcon] = useState(category?.icon ?? (CATEGORY_ICONS[0] as string));
+  const changed = !category || name !== category.name || color !== category.color || icon !== category.icon;
   return (
     <form
       className="setting-row"
       onSubmit={(e) => {
         e.preventDefault();
-        void run("saveCategory", { ...(category && { id: category.id }), name, color }, category ? "保存しました" : "追加しました");
+        void run("saveCategory", { ...(category && { id: category.id }), name, color, icon }, category ? "保存しました" : "追加しました");
       }}
     >
+      <IconPicker icons={CATEGORY_ICONS} value={icon} onChange={setIcon} label="カテゴリの絵文字" />
       <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="色" />
       <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} placeholder="新しいカテゴリ" aria-label="カテゴリの名前" />
       {changed && <button type="submit" className={`btn btn-small ${category ? "btn-primary" : ""}`}>{category ? "保存" : "追加"}</button>}

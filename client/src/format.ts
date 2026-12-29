@@ -18,6 +18,12 @@ export function dueInfo(due: string, today: string): { label: string; tone: DueT
   return { label: `あと${days}日`, tone: days <= 3 ? "soon" : "normal" };
 }
 
+/** タマが同じところに長くあるときだけ出す日数 */
+export function stuckDays(at: number, today: string): number | null {
+  const days = diffDays(todayInTokyo(new Date(at)), today);
+  return days >= 3 ? days : null;
+}
+
 export function sinceLabel(at: number, today: string): string {
   const days = diffDays(todayInTokyo(new Date(at)), today);
   return days <= 0 ? "今日から" : `${days}日前から`;
@@ -30,9 +36,9 @@ export function dateTimeLabel(at: number): string {
 }
 
 export const ALERTS = [
-  { key: "over", label: "期限切れ" },
-  { key: "soon", label: "3日以内" },
-  { key: "follow", label: "様子を聞く" },
+  { key: "over", icon: "🔥", label: "期限切れ" },
+  { key: "soon", icon: "⏰", label: "3日以内" },
+  { key: "follow", icon: "👂", label: "様子を聞く" },
 ] as const;
 export type AlertKey = (typeof ALERTS)[number]["key"];
 

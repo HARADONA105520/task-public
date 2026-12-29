@@ -11,13 +11,14 @@ import {
   type Repeat,
   type RepeatUnit,
 } from "../../shared/dates.ts";
+import { CATEGORY_ICONS, EXTERNAL_ICONS, MEMBER_ICONS } from "../../shared/icons.ts";
 import { type Ctx, type Db, defineAction, transaction, UserError } from "./runtime.ts";
 import { DEFAULT_CATEGORIES, DEFAULT_EXTERNALS } from "./schema.ts";
 
 // ---- 型 --------------------------------------------------------------------
 
-export type Holder = { id: number; kind: "member" | "external"; name: string; archived: boolean };
-export type Category = { id: number; name: string; color: string; archived: boolean };
+export type Holder = { id: number; kind: "member" | "external"; name: string; icon: string; archived: boolean };
+export type Category = { id: number; name: string; color: string; icon: string; archived: boolean };
 export type Step = { id: number; title: string; done: boolean };
 export type TaskStatus = "todo" | "doing" | "done";
 export type Task = {
@@ -36,6 +37,7 @@ export type Task = {
   steps: Step[];
   version: number;
   doneAt: number | null;
+  doneBy: number | null;
 };
 export type TaskEvent = {
   id: number;
@@ -66,6 +68,7 @@ type TaskRow = {
   next_task_id: number | null;
   version: number;
   done_at: number | null;
+  done_by: number | null;
 };
 
 // ---- 入力の検査 ------------------------------------------------------------
@@ -74,6 +77,7 @@ const id = z.number().int().positive();
 const name = z.string().trim().min(1, "名前を入れてください").max(20, "名前は20文字までです");
 const date = z.string().refine(isValidDate, "日付が正しくありません");
 const color = z.string().regex(/^#[0-9a-f]{6}$/i, "色が正しくありません");
+const iconIn = (icons: string[]) => z.string().refine((v) => icons.includes(v), "絵文字を選んでください");
 const taskFields = {
   title: z.string().trim().min(1, "タスク名を入れてください").max(80, "タスク名は80文字までです"),
   note: z.string().trim().max(1000, "メモは1000文字までです").default(""),
@@ -212,7 +216,7 @@ function passBall(ctx: Ctx, task: TaskRow, toId: number, message: string, follow
   addEvent(ctx, task.id, "passed", { fromId: task.holder_id, toId, message });
 }
 
-function insertExternal(db: Db, externalName: string): number {
+function insertExternal(db: Db, externalName: string, icon = EXTERNAL_ICONS[0] as string): number {
   if (db.prepare("SELECT 1 FROM holders WHERE kind = 'member' AND name = ?").get(externalName)) {
     throw new UserError("家族と同じ名前は使えません");
   }
@@ -223,7 +227,7 @@ function insertExternal(db: Db, externalName: string): number {
     db.prepare("UPDATE holders SET archived = 0 WHERE id = ?").run(existing.id);
     return existing.id;
   }
-  return Number(db.prepare("INSERT INTO holders (kind, name) VALUES ('external', ?)").run(externalName).lastInsertRowid);
+  return Number(db.prepare("INSERT INTO holders (kind, name, icon) VALUES ('external', ?, ?)").run(externalName, icon).lastInsertRowid);
 }
 
 // ---- 操作 ------------------------------------------------------------------
@@ -242,7 +246,8 @@ export const Actions = {
       const since = ctx.now().getTime() - DONE_KEEP_DAYS * 86_400_000;
       const rows = db
         .prepare(
-          `SELECT * FROM tasks WHERE deleted_at IS NULL AND (status != 'done' OR done_at >= ?)
+          `SELECT *, (SELECT actor_id FROM events WHERE task_id = tasks.id AND type = 'done' ORDER BY id DESC LIMIT 1) AS done_by
+           FROM tasks WHERE deleted_at IS NULL AND (status != 'done' OR done_at >= ?)
            ORDER BY due_on IS NULL, due_on, id`,
         )
         .all(since) as unknown as TaskRow[];
@@ -268,6 +273,7 @@ export const Actions = {
         steps: stepsByTask.get(r.id) ?? [],
         version: r.version,
         doneAt: r.done_at,
+        doneBy: r.done_at === null ? null : r.done_by,
       }));
       return { today: todayInTokyo(ctx.now()), holders, categories, tasks };
     },
@@ -289,17 +295,23 @@ export const Actions = {
 
   setup: defineAction({
     description: "最初の1回だけ：2人の名前を登録する。見本のタスクも入れられる。",
-    request: z.object({ names: z.tuple([name, name]), withSamples: z.boolean() }),
+    request: z.object({
+      names: z.tuple([name, name]),
+      icons: z.tuple([iconIn(MEMBER_ICONS), iconIn(MEMBER_ICONS)]).default(["🐻", "🐰"]),
+      withSamples: z.boolean(),
+    }),
     handler(ctx, args) {
       const { db } = ctx;
       return transaction(db, () => {
         if (db.prepare("SELECT 1 FROM holders LIMIT 1").get()) throw new UserError("すでに設定済みです", "conflict");
         if (args.names[0] === args.names[1]) throw new UserError("2人の名前は、別々にしてください");
-        const insertHolder = db.prepare("INSERT INTO holders (kind, name) VALUES (?, ?)");
-        const memberIds = args.names.map((n) => Number(insertHolder.run("member", n).lastInsertRowid)) as [number, number];
-        const externalIds = DEFAULT_EXTERNALS.map((n) => Number(insertHolder.run("external", n).lastInsertRowid));
-        const insertCategory = db.prepare("INSERT INTO categories (name, color) VALUES (?, ?)");
-        const categoryIds = DEFAULT_CATEGORIES.map((c) => Number(insertCategory.run(c.name, c.color).lastInsertRowid));
+        const insertHolder = db.prepare("INSERT INTO holders (kind, name, icon) VALUES (?, ?, ?)");
+        const memberIds = args.names.map((n, i) =>
+          Number(insertHolder.run("member", n, args.icons[i] as string).lastInsertRowid),
+        ) as [number, number];
+        const externalIds = DEFAULT_EXTERNALS.map((e) => Number(insertHolder.run("external", e.name, e.icon).lastInsertRowid));
+        const insertCategory = db.prepare("INSERT INTO categories (name, color, icon) VALUES (?, ?, ?)");
+        const categoryIds = DEFAULT_CATEGORIES.map((c) => Number(insertCategory.run(c.name, c.color, c.icon).lastInsertRowid));
         if (args.withSamples) insertSamples({ ...ctx, viewerId: memberIds[0] }, memberIds, externalIds, categoryIds);
         return { memberIds };
       });
@@ -399,7 +411,7 @@ export const Actions = {
         const toId = args.toId ?? insertExternal(ctx.db, args.newExternalName as string);
         if (toId === task.holder_id) throw new UserError("すでにその人がタマを持っています");
         passBall(ctx, task, toId, args.message, args.followUpOn, watcherId);
-        return { ok: true };
+        return { toId };
       });
     },
   }),
@@ -543,16 +555,16 @@ export const Actions = {
 
   saveHolder: defineAction({
     description: "家族や渡し先の名前を直す。id がなければ、家族以外の渡し先を増やす。",
-    request: z.object({ id: id.optional(), name }),
+    request: z.object({ id: id.optional(), name, icon: iconIn([...MEMBER_ICONS, ...EXTERNAL_ICONS]).optional() }),
     handler(ctx, args) {
       viewer(ctx);
       return transaction(ctx.db, () => {
-        if (args.id === undefined) return { id: insertExternal(ctx.db, args.name) };
+        if (args.id === undefined) return { id: insertExternal(ctx.db, args.name, args.icon) };
         getHolder(ctx.db, args.id);
         if (ctx.db.prepare("SELECT 1 FROM holders WHERE name = ? AND id != ? AND archived = 0").get(args.name, args.id)) {
           throw new UserError("同じ名前がすでにあります");
         }
-        ctx.db.prepare("UPDATE holders SET name = ? WHERE id = ?").run(args.name, args.id);
+        ctx.db.prepare("UPDATE holders SET name = ?, icon = coalesce(?, icon) WHERE id = ?").run(args.name, args.icon ?? null, args.id);
         return { id: args.id };
       });
     },
@@ -577,20 +589,20 @@ export const Actions = {
 
   saveCategory: defineAction({
     description: "カテゴリを増やす・直す・隠す。",
-    request: z.object({ id: id.optional(), name, color, archived: z.boolean().default(false) }),
+    request: z.object({ id: id.optional(), name, color, icon: iconIn(CATEGORY_ICONS).default("✨"), archived: z.boolean().default(false) }),
     handler(ctx, args) {
       viewer(ctx);
       if (ctx.db.prepare("SELECT 1 FROM categories WHERE name = ? AND id != ?").get(args.name, args.id ?? 0)) {
         throw new UserError("同じ名前のカテゴリがすでにあります");
       }
       if (args.id === undefined) {
-        const r = ctx.db.prepare("INSERT INTO categories (name, color) VALUES (?, ?)").run(args.name, args.color);
+        const r = ctx.db.prepare("INSERT INTO categories (name, color, icon) VALUES (?, ?, ?)").run(args.name, args.color, args.icon);
         return { id: Number(r.lastInsertRowid) };
       }
       checkCategory(ctx.db, args.id);
       ctx.db
-        .prepare("UPDATE categories SET name = ?, color = ?, archived = ? WHERE id = ?")
-        .run(args.name, args.color, args.archived ? 1 : 0, args.id);
+        .prepare("UPDATE categories SET name = ?, color = ?, icon = ?, archived = ? WHERE id = ?")
+        .run(args.name, args.color, args.icon, args.archived ? 1 : 0, args.id);
       return { id: args.id };
     },
   }),

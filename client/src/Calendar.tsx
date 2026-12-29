@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { addDays, addMonths, futureOccurrences, weekday } from "../../shared/dates.ts";
+import { DEFAULT_TASK_ICON } from "../../shared/icons.ts";
 import type { Task } from "./api.ts";
 import { dateLabel } from "./format.ts";
 import { useApp } from "./store.ts";
@@ -8,7 +9,7 @@ import { TaskCard } from "./ui.tsx";
 type Entry = { task: Task; upcoming: boolean };
 
 export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
-  const { state, holderOf, ballClass } = useApp();
+  const { state, holderOf, categoryOf, ballClass } = useApp();
   const [mode, setMode] = useState<"month" | "week">("month");
   const [selected, setSelected] = useState(state.today);
 
@@ -68,6 +69,7 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
                   key={task.id}
                   className={`cal-item ${ballClass(holderOf(task.holderId))} ${upcoming ? "cal-upcoming" : ""} ${task.status === "done" ? "cal-done" : ""}`}
                 >
+                  {categoryOf(task.categoryId)?.icon ?? DEFAULT_TASK_ICON}
                   <span>{task.title}</span>
                 </span>
               ))}
@@ -81,11 +83,11 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
           {dateLabel(selected)}が期限
           <button type="button" className="btn btn-small" onClick={() => onAdd(selected)}>この日で追加</button>
         </h2>
-        {selectedEntries.length === 0 && <p className="empty">この日が期限のタスクはありません</p>}
+        {selectedEntries.length === 0 && <p className="empty">☀️ この日が期限のタスクはありません</p>}
         <div className="grid">
           {selectedEntries.filter((e) => !e.upcoming).map((e) => <TaskCard key={e.task.id} task={e.task} showHolder />)}
         </div>
-        {upcoming.map((e) => <p key={e.task.id} className="upcoming">↻ {e.task.title}（繰り返しの予定）</p>)}
+        {upcoming.map((e) => <p key={e.task.id} className="upcoming">🔁 {e.task.title}（繰り返しの予定）</p>)}
       </section>
     </>
   );

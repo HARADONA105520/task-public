@@ -17,7 +17,7 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
       <div className="card-meta">
         <DueChip task={task} />
         <CategoryTag id={task.categoryId} />
-        {task.repeat && <span className="repeat">↻ {repeatLabel(task.repeat)}</span>}
+        {task.repeat && <span className="repeat">🔁 {repeatLabel(task.repeat)}</span>}
       </div>
 
       {!done && (
@@ -28,7 +28,7 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
               タマは <strong>{holder?.name}</strong> に
               <span className="since">{sinceLabel(task.ballSince, state.today)}</span>
             </p>
-            {task.ballNote && <p className="note">「{task.ballNote}」</p>}
+            {task.ballNote && <p className="bubble">{task.ballNote}</p>}
             {holder?.kind === "external" && (
               <FollowUpEdit key={task.followUpOn} task={task} />
             )}
@@ -56,12 +56,12 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
         ) : (
           <button
             type="button"
-            className="btn btn-primary btn-wide"
+            className={`btn btn-wide ${remaining > 0 ? "" : "btn-primary"}`}
             onClick={async () => {
               if (await complete(task.id)) onClose();
             }}
           >
-            {remaining > 0 ? `手順を${remaining}つ残したまま完了にする` : "完了にする"}
+            {remaining > 0 ? `手順を${remaining}つ残したまま完了にする` : "🎉 完了にする"}
           </button>
         )}
       </section>
@@ -113,7 +113,7 @@ function FollowUpEdit({ task }: { task: Task }) {
       }}
     >
       <label>
-        {holderOf(task.watcherId)?.name}が様子を聞く日 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        {holderOf(task.watcherId)?.icon}👂 様子を聞く日 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
       {date !== (task.followUpOn ?? "") && <button type="submit" className="btn btn-small btn-primary">保存</button>}
     </form>
@@ -143,7 +143,7 @@ function StepItem({ step, disabled }: { step: Step; disabled: boolean }) {
 const NEW_EXTERNAL = -1;
 
 function PassForm({ task, onPassed }: { task: Task; onPassed: () => void }) {
-  const { state, viewer, partner, run, holderOf } = useApp();
+  const { state, viewer, partner, pass, holderOf } = useApp();
   const [toId, setToId] = useState(task.holderId === viewer.id ? partner.id : viewer.id);
   const [newName, setNewName] = useState("");
   const [message, setMessage] = useState("");
@@ -153,19 +153,12 @@ function PassForm({ task, onPassed }: { task: Task; onPassed: () => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const name = isNew ? newName.trim() : holderOf(toId)?.name;
-    const result = await run(
-      "passTask",
-      {
-        id: task.id,
-        version: task.version,
-        ...(isNew ? { newExternalName: newName } : { toId }),
-        message,
-        followUpOn: (external && followUpOn) || null,
-      },
-      toId === viewer.id ? "タマを受け取りました" : `タマを${name}に渡しました`,
-    );
-    if (result) onPassed();
+    const passed = await pass(task, {
+      ...(isNew ? { newExternalName: newName } : { toId }),
+      message,
+      followUpOn: (external && followUpOn) || null,
+    });
+    if (passed) onPassed();
   }
 
   return (
@@ -192,7 +185,7 @@ function PassForm({ task, onPassed }: { task: Task; onPassed: () => void }) {
           <input type="date" value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} />
         </label>
       )}
-      <button type="submit" className="btn btn-wide">{toId === viewer.id ? "受け取る" : "渡す"}</button>
+      <button type="submit" className="btn btn-wide">{toId === viewer.id ? "🙌 受け取る" : "⚽ 渡す"}</button>
     </form>
   );
 }

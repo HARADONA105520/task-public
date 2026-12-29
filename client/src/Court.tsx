@@ -1,0 +1,128 @@
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import { addDays, todayInTokyo, weekday } from "../../shared/dates.ts";
+import type { Holder, Task } from "./api.ts";
+import { alertsOf, dueInfo } from "./format.ts";
+import { useApp } from "./store.ts";
+import { TaskBall } from "./ui.tsx";
+
+const BUSY = 6;
+
+/** 誰がどのタマを持っているかを、絵で見せる場所。タマを押すと詳細が開く */
+export function Court({ tasks }: { tasks: Task[] }) {
+  const { state, viewer, partner, holderOf, openTask, ballClass, paused } = useApp();
+  const ref = useRef<HTMLElement>(null);
+  useFlyingBalls(ref, paused);
+
+  const balls = (items: Task[], showOwner = false) => (
+    <span className="balls">
+      {items.map((t) => {
+        const alerts = alertsOf(t, state.today);
+        const due = t.dueOn ? `、${dueInfo(t.dueOn, state.today).label}` : "";
+        return (
+          <button
+            key={t.id}
+            type="button"
+            className={`court-ball ${alerts.includes("over") ? "is-over" : alerts.length > 0 ? "is-soon" : ""}`}
+            data-ball={t.id}
+            title={t.title}
+            aria-label={`${t.title}${due}`}
+            onClick={() => openTask(t.id)}
+          >
+            <TaskBall task={t} />
+            {showOwner && <span className="court-owner" aria-hidden="true">{holderOf(t.holderId)?.icon}</span>}
+          </button>
+        );
+      })}
+    </span>
+  );
+  const player = (holder: Holder) => {
+    const items = tasks.filter((t) => t.holderId === holder.id);
+    const mood = items.length === 0 ? "💤" : items.length >= BUSY ? "💦" : null;
+    return (
+      <div className="player">
+        <span className={`face ${ballClass(holder)}`} aria-hidden="true">
+          {holder.icon}
+          {mood && <i>{mood}</i>}
+        </span>
+        <span className="player-name">{holder.name}</span>
+        {balls(items)}
+      </div>
+    );
+  };
+
+  // 今週（日曜から）完了したタマをためるビン
+  const weekStart = addDays(state.today, -weekday(state.today));
+  const done = state.tasks
+    .filter((t) => t.doneAt !== null && todayInTokyo(new Date(t.doneAt)) >= weekStart)
+    .sort((a, b) => (a.doneAt as number) - (b.doneAt as number));
+
+  return (
+    <section className="court-scene" ref={ref} aria-label="いまタマがある場所">
+      <div className="pitch">
+        {player(viewer)}
+        {player(partner)}
+      </div>
+      <div className="pitch-out">
+        <span className="player-name">🌳 家族の外</span>
+        {balls(tasks.filter((t) => holderOf(t.holderId)?.kind === "external"), true)}
+      </div>
+      <div className="jar" role="img" aria-label={`今週2人で完了したタスクは${done.length}個`}>
+        <span className="jar-glass">
+          {done.slice(-24).map((t) => (
+            <span key={t.id} data-ball={t.id} title={t.title}>
+              <TaskBall task={t} holder={holderOf(t.doneBy)} small />
+            </span>
+          ))}
+        </span>
+        <span className="jar-label">
+          今週 <strong className="num">{done.length}</strong> こ<span className="jar-stars">{"⭐".repeat(Math.floor(done.length / 5))}</span>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 前に見たときと場所が変わったタマを、弧を描いて飛ばす。
+ * 相手が渡したときや、完了してビンに入るときも、同じ仕組みで動く。
+ */
+function useFlyingBalls(ref: RefObject<HTMLElement | null>, paused: boolean) {
+  const previous = useRef<Map<string, { x: number; y: number }> | null>(null);
+  useLayoutEffect(() => {
+    const scene = ref.current;
+    if (!scene || paused) return;
+    const origin = scene.getBoundingClientRect();
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const now = new Map<string, { x: number; y: number }>();
+    for (const el of scene.querySelectorAll<HTMLElement>("[data-ball]")) {
+      // 動いている途中でも本来の位置を測れるように、いったん止める
+      for (const a of el.getAnimations()) if (a.id === "fly") a.cancel();
+      const rect = el.getBoundingClientRect();
+      const at = { x: rect.left + rect.width / 2 - origin.left, y: rect.top + rect.height / 2 - origin.top };
+      const id = el.dataset.ball as string;
+      now.set(id, at);
+      if (!previous.current || still) continue;
+      const old = previous.current.get(id);
+      const pop: Keyframe[] = [{ transform: "scale(0)" }, { transform: "scale(1.25)", offset: 0.7 }, { transform: "none" }];
+      if (!old) {
+        el.animate(pop, { id: "fly", duration: 350, easing: "ease-out" });
+        continue;
+      }
+      const dx = old.x - at.x;
+      const dy = old.y - at.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 4) continue;
+      // 隣にずれるだけなら滑らせ、別の人へ渡ったときだけ高く飛ばす
+      const height = distance > 90 ? 70 : 0;
+      el.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px)`, zIndex: 5 },
+          { transform: `translate(${dx / 2}px, ${dy / 2 - height}px) scale(${height ? 1.35 : 1})`, zIndex: 5 },
+          { transform: "none", zIndex: 5 },
+        ],
+        { id: "fly", duration: height ? 800 : 300, easing: "ease-in-out" },
+      );
+    }
+    previous.current = now;
+  });
+}

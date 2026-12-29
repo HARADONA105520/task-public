@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Holder, Task } from "./api.ts";
 import { ALERTS, type AlertKey, alertsOf } from "./format.ts";
 import { useApp } from "./store.ts";
+import { Court } from "./Court.tsx";
 import { Ball, TaskCard } from "./ui.tsx";
 
 export function Board() {
@@ -16,8 +17,9 @@ export function Board() {
 
   return (
     <>
+      <Court tasks={open} />
       <section className="alerts" aria-label="お知らせ">
-        {ALERTS.map(({ key, label }) => {
+        {ALERTS.map(({ key, icon, label }) => {
           const count = counts.get(key) ?? 0;
           return (
             <button
@@ -28,16 +30,17 @@ export function Board() {
               aria-pressed={active === key}
               onClick={() => setFilter(active === key ? null : key)}
             >
+              <span aria-hidden="true">{icon}</span>
               <span className="num">{count}</span>
-              {label}
+              <span>{label}</span>
             </button>
           );
         })}
       </section>
       <div className="court">
-        <Lane title={`${viewer.name}（あなた）`} holder={viewer} tasks={shown.filter((t) => t.holderId === viewer.id)} empty="いま持っているタマはありません" />
-        <Lane title={partner.name} holder={partner} tasks={shown.filter((t) => t.holderId === partner.id)} empty={`${partner.name}のタマはありません`} />
-        <Lane title="家族の外" tasks={outside} empty="外で待っているタマはありません" />
+        <Lane title={viewer.name} holder={viewer} tasks={shown.filter((t) => t.holderId === viewer.id)} empty="🎉 タマなし！ のんびりどうぞ" />
+        <Lane title={partner.name} holder={partner} tasks={shown.filter((t) => t.holderId === partner.id)} empty="💤 タマなし" />
+        <Lane title="家族の外" tasks={outside} empty="🌳 待ちなし" />
       </div>
     </>
   );
@@ -47,7 +50,7 @@ function Lane({ title, holder, tasks, empty }: { title: string; holder?: Holder;
   return (
     <section className="lane">
       <h2 className="lane-head">
-        {holder ? <Ball holder={holder} size="l" /> : <span className="ball ball-l ball-ext" aria-hidden="true">外</span>}
+        {holder ? <Ball holder={holder} size="l" /> : <span className="ball ball-l ball-ext" aria-hidden="true">🌳</span>}
         <span>{title}</span>
         <span className="lane-count num">{tasks.length}</span>
       </h2>

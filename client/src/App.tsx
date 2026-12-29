@@ -4,16 +4,17 @@ import { Board } from "./Board.tsx";
 import { Calendar } from "./Calendar.tsx";
 import { dateLabel, alertsOf } from "./format.ts";
 import { List } from "./List.tsx";
+import { ShowView } from "./ShowView.tsx";
 import { Settings } from "./Settings.tsx";
 import { ChooseViewer, Logo, Setup } from "./Setup.tsx";
-import { type AppContext, Context, type Store, useStore } from "./store.ts";
+import { type AppContext, Context, type Show, type Store, useStore } from "./store.ts";
 import { TaskDetail } from "./TaskDetail.tsx";
 import { TaskForm } from "./TaskForm.tsx";
 
 const TABS = [
-  { key: "board", label: "タマ" },
-  { key: "list", label: "一覧" },
-  { key: "calendar", label: "カレンダー" },
+  { key: "board", icon: "⚽", label: "タマ" },
+  { key: "list", icon: "📋", label: "一覧" },
+  { key: "calendar", icon: "📅", label: "カレンダー" },
 ] as const;
 
 type Panel = { type: "task"; id: number } | { type: "edit"; id: number; loadedAt: number } | { type: "new"; dueOn?: string } | { type: "settings" };
@@ -70,6 +71,8 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
   const { run, setToast, chooseViewer } = store;
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("board");
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [show, setShow] = useState<(Show & { no: number }) | null>(null);
+  const play = (next: Show) => setShow({ ...next, no: Date.now() });
   const completing = useRef(false);
   // ダイアログを開くと後ろの「取り消す」は押せなくなるので、お知らせごと片づける
   useEffect(() => {
@@ -99,6 +102,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
         completing.current = false;
       }, 800);
       if (!result) return false;
+      play({ type: "done", holderId: viewer.id });
       setToast({
         message: result.nextDueOn ? `完了！ 次回は${dateLabel(result.nextDueOn)}です` : "完了！",
         tone: "ok",
@@ -106,6 +110,12 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
       });
       return true;
     },
+    pass: async (task, args) => {
+      const result = await run("passTask", { ...args, id: task.id, version: task.version });
+      if (result) play({ type: "pass", fromId: task.holderId, toId: result.toId });
+      return result !== null;
+    },
+    paused: panel !== null,
   };
 
   // 自分が動く番のお知らせの数を、タブの見出しにも出す
@@ -130,17 +140,17 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
         <Logo />
         <nav className="tabs">
           {TABS.map((t) => (
-            <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => setTab(t.key)}>{t.label}</button>
+            <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => setTab(t.key)}><span aria-hidden="true">{t.icon}</span> {t.label}</button>
           ))}
         </nav>
         <div className="top-right">
           <label className="viewer">
             <span className="sr-only">操作する人</span>
             <select value={viewer.id} onChange={(e) => chooseViewer(Number(e.target.value))}>
-              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {members.map((m) => <option key={m.id} value={m.id}>{m.icon} {m.name}</option>)}
             </select>
           </label>
-          <button type="button" className="btn btn-quiet" onClick={() => setPanel({ type: "settings" })}>設定</button>
+          <button type="button" className="btn btn-quiet" aria-label="設定" onClick={() => setPanel({ type: "settings" })}>⚙️</button>
         </div>
       </header>
       <main className="page">
@@ -150,6 +160,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
       </main>
       <button type="button" className="fab" onClick={() => setPanel({ type: "new" })}>＋ タスク</button>
 
+      {show && !panel && <ShowView key={show.no} show={show} onEnd={() => setShow(null)} />}
       {panel?.type === "settings" && <Settings onClose={close} />}
       {panel?.type === "new" && <TaskForm onClose={close} {...(panel.dueOn && { dueOn: panel.dueOn })} />}
       {panel?.type === "task" && panelTask && (

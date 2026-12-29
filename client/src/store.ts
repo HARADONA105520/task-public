@@ -8,10 +8,14 @@ import {
   callAction,
   type Category,
   type Holder,
+  type Task,
 } from "./api.ts";
 
 const POLL_MS = 10_000;
 const VIEWER_KEY = "tama-doko:viewer";
+
+/** 画面いっぱいに出す演出 */
+export type Show = { type: "pass"; fromId: number; toId: number } | { type: "done"; holderId: number };
 
 export type Toast = { message: string; tone: "ok" | "error"; undo?: () => void };
 
@@ -117,6 +121,10 @@ export type AppContext = {
   ballClass: (holder: Holder | undefined) => string;
   /** 完了にする。うまくいったら true */
   complete: (id: number) => Promise<boolean>;
+  /** タマを渡す。うまくいったら true */
+  pass: (task: Task, args: Omit<ActionArgs<"passTask">, "id" | "version">) => Promise<boolean>;
+  /** ダイアログが開いている間は、後ろの動きを止めておく */
+  paused: boolean;
 };
 
 export const Context = createContext<AppContext | null>(null);

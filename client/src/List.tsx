@@ -40,8 +40,7 @@ export function List() {
           </button>
           {categories.map((c) => (
             <button key={c.id} type="button" className="chip" aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)}>
-              <i style={{ background: c.color }} />
-              {c.name}
+              {c.icon} {c.name}
             </button>
           ))}
         </div>
@@ -51,7 +50,7 @@ export function List() {
             <select value={holder} onChange={(e) => setHolder(e.target.value)}>
               <option value="all">全員</option>
               {state.holders.filter((h) => h.kind === "member").map((h) => (
-                <option key={h.id} value={h.id}>{h.name}</option>
+                <option key={h.id} value={h.id}>{h.icon} {h.name}</option>
               ))}
               <option value="external">家族の外</option>
             </select>
@@ -61,7 +60,7 @@ export function List() {
           </label>
         </div>
       </div>
-      {tasks.length === 0 && <p className="empty">条件に合うタスクはありません</p>}
+      {tasks.length === 0 && <p className="empty">🔍 条件に合うタスクはありません</p>}
       {GROUPS.map((group) => {
         const items = tasks.filter((t) => groupOf(t, state.today) === group);
         return (

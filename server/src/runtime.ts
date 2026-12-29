@@ -3,7 +3,7 @@
 // お試し版ではブラウザーの中でも動くので、Node の機能はここで使わない（db-node.ts に分けてある）。
 
 import type { z } from "zod";
-import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
+import { MIGRATE_1_TO_2, SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
 
 type Param = string | number | null;
 type Row = Record<string, unknown>;
@@ -44,12 +44,14 @@ export class UserError extends Error {
   }
 }
 
-/** 外部キーを有効にし、新しいDBなら表を作る */
+/** 外部キーを有効にし、新しいDBなら表を作る。古い版のDBなら新しい形に直す */
 export function prepareDb(db: Db) {
   db.exec("PRAGMA foreign_keys = ON;");
   const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (version === 0) {
     transaction(db, () => db.exec(`${SCHEMA_SQL}; PRAGMA user_version = ${SCHEMA_VERSION};`));
+  } else if (version === 1) {
+    transaction(db, () => db.exec(`${MIGRATE_1_TO_2}; PRAGMA user_version = 2;`));
   } else if (version !== SCHEMA_VERSION) {
     throw new Error(`DBのバージョン(${version})が、アプリの想定(${SCHEMA_VERSION})と違います`);
   }

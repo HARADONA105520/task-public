@@ -264,4 +264,33 @@ for (const [backend, newDb] of Object.entries(backends)) {
     callA("reopenTask", { id });
     callA("setFollowUp", { id, version: 3, followUpOn: "2027-01-20" });
   });
+
+  test(`${backend}: ` + "完了した人を返し、取り消すと消える", () => {
+    const { a, b, callA, callB, task } = setup();
+    const { id } = callA("createTask", { title: "x", holderId: a });
+    callB("completeTask", { id });
+    assert.equal(task(id).doneBy, b);
+    callA("reopenTask", { id });
+    assert.equal(task(id).doneBy, null);
+  });
+
+  test(`${backend}: ` + "絵文字は決めた中からだけ選べる", () => {
+    const { a, callA } = setup();
+    callA("saveHolder", { id: a, name: "A", icon: "🦊" });
+    callA("saveHolder", { id: a, name: "A2" });
+    assert.equal(callA("getState").holders.find((h) => h.id === a)!.icon, "🦊");
+    assert.throws(() => callA("saveHolder", { id: a, name: "A", icon: "<b>" }), /絵文字/);
+  });
+
+  test(`${backend}: ` + "絵文字がなかった版のDBを、データを残したまま新しくする", () => {
+    const db = newDb();
+    const ctx = { db, viewerId: null, now: () => new Date() };
+    runAction(ctx, "setup", { names: ["A", "B"], withSamples: true });
+    db.exec("ALTER TABLE holders DROP COLUMN icon; ALTER TABLE categories DROP COLUMN icon; PRAGMA user_version = 1;");
+    prepareDb(db);
+    const state = runAction(ctx, "getState", {}) as Result<"getState">;
+    assert.deepEqual(state.holders.map((h) => h.icon), ["🐻", "🐰", "🏫", "🔧", "🏛️"]);
+    assert.equal(state.categories[0]!.icon, "🧸");
+    assert.ok(state.tasks.length >= 8);
+  });
 }
