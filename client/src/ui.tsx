@@ -127,7 +127,7 @@ export function TaskCard({ task, showHolder = false }: { task: Task; showHolder?
             </button>
           )}
           {!nextStep && (
-            <button type="button" className="btn btn-small btn-primary" onClick={() => complete(task.id)}>
+            <button type="button" className="btn btn-small btn-primary" onClick={() => complete(task)}>
               ✓ 完了
             </button>
           )}
@@ -211,6 +211,7 @@ export function WatchFields(props: {
 }
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const { toast } = useApp();
   const ref = useRef<HTMLDialogElement>(null);
   // 画面から消える前に close() を呼ぶと、開く前にいた場所へフォーカスが戻る（useEffect では間に合わない）
   useLayoutEffect(() => {
@@ -229,12 +230,14 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       }}
     >
       <header className="modal-head">
-        <h2>{title}</h2>
+        <h2 tabIndex={-1}>{title}</h2>
         <button type="button" className="btn btn-quiet" onClick={onClose}>
           閉じる
         </button>
       </header>
       <div className="modal-body">{children}</div>
+      {/* 開いている間は、ダイアログの外の知らせが読み上げられない */}
+      <p className="sr-only" role="status">{toast?.message}</p>
     </dialog>
   );
 }

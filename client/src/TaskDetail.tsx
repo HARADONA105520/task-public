@@ -53,21 +53,21 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
         </section>
       )}
 
-      {!done && task.watcherId !== null && <Watch key={task.version} task={task} watcherId={task.watcherId} />}
+      {!done && task.watcherId !== null && <Watch key={`${task.watcherId}-${task.followUpOn}`} task={task} watcherId={task.watcherId} />}
 
       <section>
         <h3>進捗</h3>
         {task.steps.length === 0 && !done ? (
           <div className="seg" role="group" aria-label="状態">
-            <button type="button" aria-pressed={task.status === "todo"} onClick={() => run("setStatus", { id: task.id, status: "todo" })}>未着手</button>
-            <button type="button" aria-pressed={task.status === "doing"} onClick={() => run("setStatus", { id: task.id, status: "doing" })}>進行中</button>
+            <button type="button" aria-pressed={task.status === "todo"} onClick={() => run("setStatus", { id: task.id, status: "todo", dueOn: task.dueOn })}>未着手</button>
+            <button type="button" aria-pressed={task.status === "doing"} onClick={() => run("setStatus", { id: task.id, status: "doing", dueOn: task.dueOn })}>進行中</button>
           </div>
         ) : (
           <Progress task={task} />
         )}
         <ul className="steps">
           {task.steps.map((s) => (
-            <StepItem key={s.id} step={s} disabled={done} />
+            <StepItem key={s.id} step={s} dueOn={task.dueOn} disabled={done} />
           ))}
         </ul>
         {handOver && (
@@ -88,7 +88,7 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
             type="button"
             className={`btn btn-wide ${remaining > 0 ? "" : "btn-primary"}`}
             onClick={async () => {
-              if (await complete(task.id)) onClose();
+              if (await complete(task)) onClose();
             }}
           >
             {remaining > 0 ? `手順を${remaining}つ残したまま完了にする` : "🎉 完了にする"}
@@ -154,15 +154,18 @@ function Watch({ task, watcherId: current }: { task: Task; watcherId: number }) 
   return (
     <section className="watch">
       <p>
-        👂 <strong>{watcher?.icon} {watcher?.name}</strong>が{task.followUpOn ? `${dateLabel(task.followUpOn)}に` : ""}様子を聞く
+        <span>👂 <strong>{watcher?.icon} {watcher?.name}</strong>が{task.followUpOn ? `${dateLabel(task.followUpOn)}に` : ""}様子を聞く</span>
         {!open && <button type="button" className="btn btn-small" onClick={start}>聞いた・変える</button>}
       </p>
       {open && (
         <form
           className="form"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            void run("setWatch", { id: task.id, version: task.version, watcherId, followUpOn: date || null, message }, "保存しました");
+            const saved = await run("setWatch", { id: task.id, version: task.version, watcherId, followUpOn: date || null, message }, "保存しました");
+            if (!saved) return;
+            setMessage("");
+            setOpen(false);
           }}
         >
           <label className="field">
@@ -194,7 +197,7 @@ function Comment({ task }: { task: Task }) {
   );
 }
 
-function StepItem({ step, disabled }: { step: Step; disabled: boolean }) {
+function StepItem({ step, dueOn, disabled }: { step: Step; dueOn: string | null; disabled: boolean }) {
   const { run, holderOf } = useApp();
   const owner = holderOf(step.holderId);
   // 保存を待つ間も、押した結果をすぐ見せる
@@ -202,7 +205,7 @@ function StepItem({ step, disabled }: { step: Step; disabled: boolean }) {
   async function change(done: boolean) {
     if (pending !== null) return;
     setPending(done);
-    await run("setStep", { stepId: step.id, done });
+    await run("setStep", { stepId: step.id, done, dueOn });
     setPending(null);
   }
   return (

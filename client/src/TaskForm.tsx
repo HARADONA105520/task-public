@@ -1,46 +1,112 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { addDays } from "../../shared/dates.ts";
 import type { Task } from "./api.ts";
+import { type FormValues, type LinkDraft, readDraft, type StepDraft, writeDraft } from "./draft.ts";
 import { fromDraft, RepeatFields, toDraft } from "./RepeatFields.tsx";
 import { useApp } from "./store.ts";
 import { DateTimeField, HolderPicker, Modal, type Wait, WaitFields, WatchFields } from "./ui.tsx";
 
-type StepDraft = { key: number; id?: number; title: string; holderId: number | null; dueOn: string };
-type LinkDraft = { key: number; label: string; value: string };
+type Props = {
+  task?: Task;
+  dueOn?: string;
+  /** 直している間に、相手が消したか、前の回の完了を取り消して、なくなった */
+  gone?: boolean;
+  onClose: () => void;
+  onReload?: () => void;
+};
 
-type Props = { task?: Task; dueOn?: string; onClose: () => void; onReload?: () => void };
-
-export function TaskForm({ task, dueOn: initialDue, onClose, onReload }: Props) {
-  const { state, viewer, run, holderOf } = useApp();
-  // 開いた時点の版を覚えておき、編集中に相手が更新していたら保存時に気づけるようにする
-  const [version, setVersion] = useState(task?.version);
-  const [title, setTitle] = useState(task?.title ?? "");
-  const [note, setNote] = useState(task?.note ?? "");
-  const [categoryId, setCategoryId] = useState(task?.categoryId ?? null);
-  const [dueOn, setDueOn] = useState(task?.dueOn ?? initialDue ?? "");
-  const [dueTime, setDueTime] = useState(task?.dueTime ?? "");
-  const [doOn, setDoOn] = useState(task?.doOn ?? "");
-  const [doTime, setDoTime] = useState(task?.doTime ?? "");
-  const [remindAt, setRemindAt] = useState(task?.remindAt ?? "");
-  const [repeat, setRepeat] = useState(() => toDraft(task?.repeat ?? null));
-  const [wait, setWait] = useState<Wait>({ waitKind: task?.waitKind ?? null, waitFor: task?.waitFor ?? "" });
-  const [holderId, setHolderId] = useState<number | null>(null);
-  const [message, setMessage] = useState("");
-  const [watcherId, setWatcherId] = useState(viewer.id);
-  const [followUpOn, setFollowUpOn] = useState(addDays(state.today, 3));
-  const [saving, setSaving] = useState(false);
+export function TaskForm({ task, dueOn: initialDue, gone = false, onClose, onReload }: Props) {
+  const { state, viewer, run, setToast, holderOf } = useApp();
   const nextKey = useRef(0);
   const draft = (): StepDraft => ({ key: nextKey.current++, title: "", holderId: null, dueOn: "" });
-  const [steps, setSteps] = useState<StepDraft[]>(() =>
-    (task?.steps ?? []).map((s) => ({ ...draft(), id: s.id, title: s.title, holderId: s.holderId, dueOn: s.dueOn ?? "" })),
-  );
-  const [stepDetails, setStepDetails] = useState(steps.some((s) => s.holderId !== null || s.dueOn));
+  // 何も書いていない状態。ここから変わったときだけ、入力の途中として残す
+  const [blank] = useState<FormValues>(() => ({
+    title: task?.title ?? "",
+    note: task?.note ?? "",
+    categoryId: task?.categoryId ?? null,
+    dueOn: task?.dueOn ?? initialDue ?? "",
+    dueTime: task?.dueTime ?? "",
+    doOn: task?.doOn ?? "",
+    doTime: task?.doTime ?? "",
+    remindAt: task?.remindAt ?? "",
+    repeat: toDraft(task?.repeat ?? null),
+    wait: { waitKind: task?.waitKind ?? null, waitFor: task?.waitFor ?? "" },
+    holderId: null,
+    message: "",
+    watcherId: viewer.id,
+    followUpOn: addDays(state.today, 3),
+    steps: (task?.steps ?? []).map((s) => ({ ...draft(), id: s.id, title: s.title, holderId: s.holderId, dueOn: s.dueOn ?? "" })),
+    stepDetails: (task?.steps ?? []).some((s) => s.holderId !== null || s.dueOn !== null),
+    links: (task?.links ?? []).map((l) => ({ ...l, key: nextKey.current++ })),
+  }));
+  const [resumed, setResumed] = useState(() => {
+    const saved = readDraft(viewer.id, task !== undefined);
+    if (!saved || saved.task?.id !== task?.id) return null;
+    nextKey.current = 1 + Math.max(nextKey.current, ...[...saved.values.steps, ...saved.values.links].map((x) => x.key));
+    return saved;
+  });
+  const first = resumed ? { ...resumed.values, ...(initialDue && { dueOn: initialDue }) } : blank;
+  // 開いた時点の版を覚えておき、編集中に相手が更新していたら保存時に気づけるようにする
+  const [version, setVersion] = useState(resumed?.version ?? task?.version);
+  const [title, setTitle] = useState(first.title);
+  const [note, setNote] = useState(first.note);
+  const [categoryId, setCategoryId] = useState(first.categoryId);
+  const [dueOn, setDueOn] = useState(first.dueOn);
+  const [dueTime, setDueTime] = useState(first.dueTime);
+  const [doOn, setDoOn] = useState(first.doOn);
+  const [doTime, setDoTime] = useState(first.doTime);
+  const [remindAt, setRemindAt] = useState(first.remindAt);
+  const [repeat, setRepeat] = useState(first.repeat);
+  const [wait, setWait] = useState<Wait>(first.wait);
+  const [holderId, setHolderId] = useState(first.holderId);
+  const [message, setMessage] = useState(first.message);
+  const [watcherId, setWatcherId] = useState(first.watcherId);
+  const [followUpOn, setFollowUpOn] = useState(first.followUpOn);
+  const [saving, setSaving] = useState(false);
+  const [steps, setSteps] = useState(first.steps);
+  const [stepDetails, setStepDetails] = useState(first.stepDetails);
   const changeStep = (key: number, part: Partial<StepDraft>) => setSteps(steps.map((x) => (x.key === key ? { ...x, ...part } : x)));
-  const [links, setLinks] = useState<LinkDraft[]>(() => (task?.links ?? []).map((l) => ({ ...l, key: nextKey.current++ })));
+  const [links, setLinks] = useState(first.links);
   const changeLink = (key: number, part: Partial<LinkDraft>) => setLinks(links.map((x) => (x.key === key ? { ...x, ...part } : x)));
   const [openMore] = useState(remindAt !== "" || wait.waitKind !== null || wait.waitFor !== "" || links.length > 0);
 
-  const changedByOther = task !== undefined && !saving && task.version !== version;
+  const values: FormValues = {
+    title, note, categoryId, dueOn, dueTime, doOn, doTime, remindAt, repeat, wait, holderId, message, watcherId, followUpOn, steps, stepDetails, links,
+  };
+  const text = JSON.stringify(values);
+  const dirty = text !== JSON.stringify(blank);
+  const finished = useRef(false);
+  const keep = (open: boolean) => {
+    if (finished.current) return;
+    // 別のタスクの書きかけは、こちらを書き始めるまで消さない
+    if (dirty) writeDraft(viewer.id, task !== undefined, { task: task ?? null, version: version ?? null, values, open });
+    else if (readDraft(viewer.id, task !== undefined)?.task?.id === task?.id) writeDraft(viewer.id, task !== undefined, null);
+  };
+  useEffect(() => keep(true), [text, version]);
+  /** 保存した・いらなくなった。書きかけを消す */
+  const forget = () => {
+    finished.current = true;
+    writeDraft(viewer.id, task !== undefined, null);
+  };
+
+  function leave() {
+    keep(false);
+    if (dirty) setToast({ message: "書きかけを残しました。もう一度開くと、続きから書けます", tone: "ok" });
+    onClose();
+  }
+
+  /** 残っていた書きかけを捨てて、何も書いていない状態に戻す */
+  function restart() {
+    setResumed(null);
+    setVersion(task?.version);
+    setTitle(blank.title); setNote(blank.note); setCategoryId(blank.categoryId);
+    setDueOn(blank.dueOn); setDueTime(blank.dueTime); setDoOn(blank.doOn); setDoTime(blank.doTime);
+    setRemindAt(blank.remindAt); setRepeat(blank.repeat); setWait(blank.wait);
+    setHolderId(blank.holderId); setMessage(blank.message); setWatcherId(blank.watcherId); setFollowUpOn(blank.followUpOn);
+    setSteps(blank.steps); setStepDetails(blank.stepDetails); setLinks(blank.links);
+  }
+
+  const changedByOther = task !== undefined && !gone && !saving && task.version !== version;
 
   /** 相手の更新を確認したうえで、いま入力している内容を優先する */
   function keepMine() {
@@ -76,7 +142,7 @@ export function TaskForm({ task, dueOn: initialDue, onClose, onReload }: Props) 
       repeat: repeat && dueOn ? fromDraft(repeat) : null,
       ...wait,
     };
-    const result = task
+    const result = task && !gone
       ? await run(
           "updateTask",
           {
@@ -89,16 +155,32 @@ export function TaskForm({ task, dueOn: initialDue, onClose, onReload }: Props) 
         )
       : await run(
           "createTask",
-          { ...fields, holderId, message, watcherId, followUpOn: (external && followUpOn) || null, steps: filled },
+          // なくなったタスクを追加し直すときは、持っていた人を引き継ぐ
+          { ...fields, holderId: task ? task.holderId : holderId, message, watcherId, followUpOn: (external && followUpOn) || null, steps: filled },
           "タスクを追加しました",
         );
     setSaving(false);
-    if (result) onClose();
+    if (!result) return;
+    forget();
+    onClose();
   }
 
   return (
-    <Modal title={task ? "タスクを直す" : "タスクを追加"} onClose={onClose}>
-      <form className="form" onSubmit={submit}>
+    <Modal title={task ? "タスクを直す" : "タスクを追加"} onClose={leave}>
+      <form
+        className="form"
+        onSubmit={submit}
+        onKeyDown={(e) => {
+          // スマホの「確定」や変換の Enter で、書いている途中に保存されて閉じるのを防ぐ
+          if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+        }}
+      >
+        {resumed && (
+          <p className="resumed">
+            ✍️ 書きかけの続きです
+            <button type="button" className="btn btn-small" onClick={restart}>書きかけを消す</button>
+          </p>
+        )}
         <label className="field">
           <span>タスク名</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} data-autofocus />
@@ -127,7 +209,7 @@ export function TaskForm({ task, dueOn: initialDue, onClose, onReload }: Props) 
           <DateTimeField label="👟 やる日" date={doOn} time={doTime} onDate={setDoOn} onTime={setDoTime} />
           <DateTimeField label="🏁 期限" date={dueOn} time={dueTime} onDate={setDueOn} onTime={setDueTime} />
         </div>
-        <RepeatFields due={dueOn} value={repeat} onChange={setRepeat} />
+        <RepeatFields due={dueOn} value={repeat} onChange={setRepeat} before={task} />
 
         <label className="field">
           <span>カテゴリ</span>
@@ -210,17 +292,28 @@ export function TaskForm({ task, dueOn: initialDue, onClose, onReload }: Props) 
           </div>
         </details>
 
-        {changedByOther && (
+        {gone && (
+          <p className="changed" role="alert">
+            編集している間に、相手がこのタスクを削除したか、前の回の完了を取り消したため、なくなりました。書いた内容は、新しいタスクとして追加できます。
+          </p>
+        )}
+        {changedByOther && task.status === "done" && (
+          <p className="changed" role="alert">
+            編集している間に、相手がこのタスクを完了しました。直すときは、いったん閉じて、完了を取り消してください。
+            {task.repeat && "次の回があれば、そちらを直すこともできます。"}
+          </p>
+        )}
+        {changedByOther && task.status !== "done" && (
           <div className="changed" role="alert">
             編集している間に、相手がこのタスクを更新しました。
             <div>
-              <button type="button" className="btn btn-small" onClick={onReload}>最新を読み込む</button>
+              <button type="button" className="btn btn-small" onClick={() => { forget(); onReload?.(); }}>最新を読み込む</button>
               <button type="button" className="btn btn-small" onClick={keepMine}>自分の内容を優先する</button>
             </div>
           </div>
         )}
         <button type="submit" className="btn btn-primary btn-wide" disabled={saving || changedByOther}>
-          {task ? "保存する" : "追加する"}
+          {gone ? "新しいタスクとして追加する" : task ? "保存する" : "追加する"}
         </button>
       </form>
     </Modal>

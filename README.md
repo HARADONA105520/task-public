@@ -19,6 +19,7 @@
 - **リンク・連絡先**：予約ページや電話番号を置けます。ファイルそのものは添付できないので、置き場所のURLを入れてください
 - **一覧**：検索、並び替え、カテゴリと持っている人での絞り込み
 - **ふたりのビン**：完了したタマが今週のビンにたまります。5個ごとに⭐が付きます。勝ち負けは付けません
+- **書きかけ**：タスクの入力途中でページが読み直されたり、閉じてしまったりしても、この端末に残っていて、続きから書けます
 - **カレンダー（月と週）**：期限・やる日・様子を聞く日・手順の期限が出ます。日付を選んで、下の追加ボタンを押すと、その日が期限のタスクを追加できます
 
 ## 2つの動かし方
@@ -56,7 +57,10 @@ npm run build:demo
 ```
 npm run typecheck
 npm test
+npm run test:ui
 ```
+
+`test:ui` は、読み上げやすさ・スマホ表示・2台で同時に触ったときの画面を、PC に入っている Edge で確かめます（`BROWSER=chrome` で Chrome に替えられます）。
 
 | 場所 | 中身 |
 |---|---|
@@ -66,6 +70,7 @@ npm test
 | `server/src/notices.ts`・`shared/alerts.ts` | 誰に何を知らせるか。画面と、外への通知の両方で使う |
 | `server/src/app.ts` | 通常版のHTTPサーバー |
 | `client/src/` | 画面（React） |
+| `client/test/ui.test.mjs` | 画面の検査 |
 | `client/src/transport-demo.ts` | お試し版で、操作をブラウザー内のSQLiteで動かす部分 |
 
-設計の考え方と、Muse の Space へ移す手順は [docs/design.md](docs/design.md) にあります。
+設計の考え方と、Muse の Space へ移す手順は [docs/design.md](docs/design.md) にあります。「配達中」と受け取りの確認の実装案は [docs/delivery](docs/delivery/README.md) にあります。

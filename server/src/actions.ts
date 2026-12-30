@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   addDays,
   alignDue,
+  anchorDayFor,
   dayOfMonth,
   diffDays,
   isValidDate,
@@ -201,6 +202,16 @@ function requireOpen(task: TaskRow) {
   if (task.status === "done") throw new UserError("完了したタスクです。先に「完了を取り消す」をしてください");
 }
 
+/**
+ * 画面で見ていた回と同じかを、期限で確かめる。
+ * 「今回だけ飛ばす」は同じタスクのまま次の回に変わるので、古い画面から押すと、まだやっていない回に付いてしまう。
+ */
+function checkRound(task: TaskRow, dueOn: string | null | undefined) {
+  if (dueOn !== undefined && dueOn !== task.due_on) {
+    throw new UserError("相手が先に期限を変えていました。最新の内容を確認してから、もう一度操作してください", "conflict");
+  }
+}
+
 function touch(ctx: Ctx, taskId: number) {
   ctx.db
     .prepare("UPDATE tasks SET version = version + 1, updated_at = ? WHERE id = ?")
@@ -238,10 +249,6 @@ function checkSchedule<T extends Schedule>(input: T, before?: TaskRow): Omit<T, 
   if (input.doOn && dueOn && input.doOn > dueOn) throw new UserError("やる日が、期限より後になっています");
   if (!repeat || !dueOn) return { ...input, repeat: null };
   if (repeat.until && repeat.until < dueOn) throw new UserError("繰り返しの終わりの日が、期限より前になっています");
-  // 期限も繰り返しの単位も同じなら、もともとの「日」を保つ（31日始まりの毎月タスクが28日に固定されるのを防ぐ）
-  const old = before && rowRepeat(before);
-  const monthly = repeat.unit === "month" || repeat.unit === "year";
-  const keep = old && monthly && before.due_on === dueOn && old.unit === repeat.unit;
   return {
     ...input,
     dueOn,
@@ -249,7 +256,7 @@ function checkSchedule<T extends Schedule>(input: T, before?: TaskRow): Omit<T, 
       ...repeat,
       weekdays: repeat.unit === "week" ? [...new Set(repeat.weekdays)].sort() : [],
       nth: repeat.unit === "month" ? repeat.nth : null,
-      anchorDay: keep ? old.anchorDay : dayOfMonth(dueOn),
+      anchorDay: anchorDayFor(dueOn, repeat.unit, before && { dueOn: before.due_on, repeat: rowRepeat(before) }),
     },
   };
 }
@@ -691,8 +698,8 @@ export const Actions = {
   }),
 
   setStep: defineAction({
-    description: "手順のチェックを付ける・外す。",
-    request: z.object({ stepId: id, done: z.boolean() }),
+    description: "手順のチェックを付ける・外す。dueOn に画面で見ていた期限を渡すと、別の回へ変わっていたら止める。",
+    request: z.object({ stepId: id, done: z.boolean(), dueOn: date.nullable().optional() }),
     handler(ctx, args) {
       viewer(ctx);
       return transaction(ctx.db, () => {
@@ -700,7 +707,9 @@ export const Actions = {
           | { task_id: number; title: string; done: number }
           | undefined;
         if (!step) throw new UserError("この手順は見つかりません。変更された可能性があります", "not_found");
-        requireOpen(getTask(ctx.db, step.task_id));
+        const task = getTask(ctx.db, step.task_id);
+        requireOpen(task);
+        checkRound(task, args.dueOn);
         if (Boolean(step.done) === args.done) return { ok: true };
         ctx.db.prepare("UPDATE steps SET done = ? WHERE id = ?").run(args.done ? 1 : 0, args.stepId);
         ctx.db
@@ -718,12 +727,15 @@ export const Actions = {
 
   setStatus: defineAction({
     description: "手順のないタスクの、未着手・進行中を切り替える。",
-    request: z.object({ id, status: z.enum(["todo", "doing"]) }),
+    request: z.object({ id, status: z.enum(["todo", "doing"]), dueOn: date.nullable().optional() }),
     handler(ctx, args) {
       viewer(ctx);
       return transaction(ctx.db, () => {
         const task = getTask(ctx.db, args.id);
         requireOpen(task);
+        checkRound(task, args.dueOn);
+        // 変わらないのに版を進めると、編集中の相手を止めてしまう
+        if (task.status === args.status) return { ok: true };
         ctx.db.prepare("UPDATE tasks SET status = ? WHERE id = ?").run(args.status, task.id);
         touch(ctx, task.id);
         return { ok: true };
@@ -732,15 +744,20 @@ export const Actions = {
   }),
 
   completeTask: defineAction({
-    description: "タスクを完了にする。繰り返しタスクなら、次回分を作る。",
-    request: z.object({ id }),
+    description:
+      "タスクを完了にする。繰り返しタスクなら、次回分を作る。dueOn に画面で見ていた期限を渡すと、その間に別の回へ変わっていたら止める。already は、もう完了していたとき。",
+    request: z.object({ id, dueOn: date.nullable().optional() }),
     handler(ctx, args) {
       const viewerId = viewer(ctx);
       const { db } = ctx;
       return transaction(db, () => {
         const task = getTask(db, args.id);
         // 2人が同時に押しても、次回分が2つできないようにする
-        if (task.status === "done") return { nextDueOn: null };
+        if (task.status === "done") {
+          const made = db.prepare("SELECT due_on FROM tasks WHERE id = ? AND deleted_at IS NULL").get(task.next_task_id);
+          return { nextDueOn: (made?.due_on ?? null) as string | null, already: true, doneBy: task.done_by };
+        }
+        checkRound(task, args.dueOn);
 
         const repeat = rowRepeat(task);
         const next = repeat && task.due_on ? nextOccurrence(task.due_on, repeat, todayInTokyo(ctx.now())) : null;
@@ -768,7 +785,7 @@ export const Actions = {
               holderId: gone ? viewerId : first,
               message: "",
               followUpOn: null,
-              watcherId: viewerId,
+              watcherId: task.watcher_id ?? viewerId,
               steps: steps.map((s) => ({
                 title: s.title as string,
                 holderId: s.holder_id as number | null,
@@ -786,7 +803,7 @@ export const Actions = {
         );
         touch(ctx, task.id);
         addEvent(ctx, task.id, "done");
-        return { nextDueOn: next?.date ?? null };
+        return { nextDueOn: next?.date ?? null, already: false, doneBy: viewerId };
       });
     },
   }),
@@ -834,11 +851,16 @@ export const Actions = {
         const next =
           task.next_task_id !== null &&
           (db.prepare("SELECT * FROM tasks WHERE id = ?").get(task.next_task_id) as unknown as TaskRow);
-        if (next && next.deleted_at !== null) {
+        if (next && next.deleted_at !== null && next.status === "done") {
+          // 完了したあとに消しただけなら、その先の回がまだ続いている。ここで戻すと、終わっていない回が2つになる
+          throw new UserError("この回より後の回がもう完了しているので、取り消せません");
+        } else if (next && next.deleted_at !== null) {
           // 次回分を人が削除していたら、繰り返しをやめたということなので、復活させない
           db.prepare("UPDATE tasks SET repeat = NULL WHERE id = ?").run(task.id);
         } else if (next) {
           if (next.status === "done") throw new UserError("次の回がもう完了しています。先に、次の回の完了を取り消してください");
+          // 次回分で繰り返しをやめていたら（編集でも、その先の回の削除でも）、こちらでも復活させない
+          if (next.repeat === null) db.prepare("UPDATE tasks SET repeat = NULL WHERE id = ?").run(task.id);
           db.prepare("UPDATE events SET task_id = ? WHERE task_id = ? AND type != 'repeated'").run(task.id, next.id);
           db.prepare("UPDATE tasks SET deleted_at = ? WHERE id = ?").run(ctx.now().getTime(), next.id);
         }

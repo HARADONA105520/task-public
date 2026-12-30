@@ -106,8 +106,8 @@ export function List() {
       {groups.map(
         ([group, items]) =>
           items.length > 0 && (
-            <section key={group} className="group">
-              <h2>
+            <section key={group} className="group" data-home>
+              <h2 tabIndex={-1}>
                 {group} <span className="num">{items.length}</span>
               </h2>
               <div className="grid">

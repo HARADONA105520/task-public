@@ -63,6 +63,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--p2); outline-offset: 2px; }
+/* 操作のあとにフォーカスを預かるだけの場所には、枠を出さない */
+[tabindex="-1"]:focus { outline: none; }
 .num { font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -115,7 +117,7 @@ button:disabled { cursor: default; }
   flex-wrap: wrap;
   align-items: center;
   gap: 0 20px;
-  padding: 6px max(16px, env(safe-area-inset-left));
+  padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
@@ -243,8 +245,9 @@ button:disabled { cursor: default; }
 .card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 12px 10px; }
 .card .bubble, .next-step { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wait { justify-self: start; padding: 0 8px; border-radius: 6px; background: var(--sunken); font-size: 14px; overflow-wrap: anywhere; }
-.card-done { opacity: 0.7; }
-.card-done .card-title { text-decoration: line-through; }
+.card-done { background: transparent; }
+.card-done .ball { opacity: 0.6; }
+.card-done .card-title { color: var(--muted); text-decoration: line-through; }
 .due { padding: 1px 8px; border-radius: 6px; background: var(--sunken); color: var(--ink); }
 .due-over { background: var(--danger-bg); color: var(--danger); }
 .due-soon { background: var(--warn-bg); color: var(--warn); }
@@ -284,7 +287,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .cal-head .seg { margin-left: auto; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 24px; }
 .cal-weekday { background: var(--sunken); text-align: center; font-size: 13px; padding: 4px 0; color: var(--muted); }
-.cal-day { display: flex; flex-direction: column; gap: 3px; min-height: 64px; padding: 4px; border: 0; background: var(--surface); text-align: left; }
+.cal-day { position: relative; display: flex; flex-direction: column; gap: 3px; min-height: 64px; padding: 4px; border: 0; background: var(--surface); text-align: left; }
 .cal-week .cal-day { min-height: 130px; }
 .cal-day:focus-visible { outline-offset: -3px; }
 .cal-other { background: var(--sunken); color: var(--muted); }
@@ -294,8 +297,10 @@ progress::-moz-progress-bar { background: var(--accent); }
 .cal-add { display: block; width: 100%; max-width: 420px; margin: -10px auto 12px; }
 .day-kinds { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
 .cal-item { height: 20px; border-radius: 10px; font-size: 12px; line-height: 20px; text-align: center; }
-.cal-item > span { display: none; }
-.cal-upcoming { opacity: 0.4; }
+.cal-item > i { font-style: normal; }
+/* 狭い画面では絵だけを見せ、名前は読み上げにだけ使う */
+.cal-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cal-upcoming { background: none; border: 1px dashed var(--muted); line-height: 18px; }
 .cal-done { background: var(--line); }
 .cal-more { font-size: 11px; color: var(--muted); }
 
@@ -320,10 +325,11 @@ dialog::backdrop { background: rgb(8 24 20 / 0.55); }
 .modal-body h3 { font-size: 15px; color: var(--muted); margin-bottom: 8px; }
 .where .bubble, .where .wait { background: var(--surface); }
 .where > div { display: grid; gap: 6px; justify-items: start; min-width: 0; }
-.where .where { display: flex; gap: 14px; padding: 14px; border-radius: var(--radius); background: var(--sunken); }
+.where { display: flex; gap: 14px; padding: 14px; border-radius: var(--radius); background: var(--sunken); }
 .where-name { font-size: 17px; }
 .where-name .since { margin-left: 8px; }
 .watch p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.watch p > span { flex: 1 1 200px; }
 .watch p .btn { margin-left: auto; }
 .watch .form { margin-top: 10px; }
 .hand-over { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; padding: 8px 12px; border-radius: 10px; background: var(--warn-bg); }
@@ -343,6 +349,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; margin:
 .detail-foot { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
 
 .changed { display: grid; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: 15px; }
+.resumed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--sunken); font-size: 14px; }
 .changed div { display: flex; flex-wrap: wrap; gap: 8px; }
 .changed .btn { color: var(--ink); }
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -376,7 +383,7 @@ input::-webkit-date-and-time-value { text-align: left; }
 .weekdays button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .more summary { min-height: 44px; line-height: 44px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .link-edit { display: grid; grid-template-columns: 2fr 3fr auto; gap: 6px; margin-bottom: 6px; }
-.step-more { flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 0 6px 16px; }
+.step-more { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; padding: 4px 0 6px 16px; }
 .step-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px; }
 .new-external { display: flex; align-items: flex-end; gap: 10px; }
 .new-external .field { flex: 1; }
@@ -415,7 +422,7 @@ input::-webkit-date-and-time-value { text-align: left; }
 .page:has(~ .demo) { padding-bottom: 24px; }
 
 /* ---- お知らせの帯 ---- */
-.toast-area { position: fixed; inset: auto 0 88px; width: auto; margin: 0 auto; padding: 0 16px; border: 0; background: none; overflow: visible; }
+.toast-area { position: fixed; inset: auto 0 calc(88px + env(safe-area-inset-bottom)); width: auto; margin: 0 auto; padding: 0 16px; border: 0; background: none; overflow: visible; }
 .toast-area:popover-open { display: flex; justify-content: center; }
 .toast { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 15px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
 .toast-error { background: var(--danger-bg); color: var(--danger); border: 1px solid currentColor; }
@@ -430,8 +437,11 @@ input::-webkit-date-and-time-value { text-align: left; }
   dialog { margin: auto; border-radius: 20px; }
   .cal-day { min-height: 104px; }
   .cal-item { display: flex; gap: 4px; padding: 0 7px; color: #fff; }
-  .cal-item > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cal-done { color: var(--muted); text-decoration: line-through; }
+  /* 白い文字が読めるように、タマの色を少し暗くする */
+  .cal-item:not(.cal-done, .cal-upcoming) { background-image: linear-gradient(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.24)); }
+  .cal-item > span { position: static; width: auto; height: auto; clip-path: none; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+  .cal-done, .cal-upcoming { color: var(--ink); }
+  .cal-done { text-decoration: line-through; }
 }
 @media (min-width: 960px) {
   .court { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
@@ -441,6 +451,17 @@ input::-webkit-date-and-time-value { text-align: left; }
 @media (min-width: 1160px) {
   .court { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .page { max-width: 1400px; }
+}
+/* 指で触る画面：押し間違えない大きさにする。16px より小さい入力欄は、iPhone が勝手に拡大するので大きくする */
+@media (pointer: coarse) {
+  .btn-small, .chip, .seg button, .viewer select, .filter-row select, .toast button, .demo button { min-height: 44px; }
+  .btn-small, .btn-quiet { min-width: 44px; }
+  .step-tools label, .welcome .form > label:not(.field) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  .filter-row label { display: inline-flex; align-items: center; min-height: 44px; gap: 4px; }
+  .filter-row select, .icon-picker { font-size: 16px; }
+  .setting-row input[type="color"] { width: 44px; height: 44px; }
+  /* ダイアログの後ろが一緒に動かないようにする */
+  html:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { transition: none !important; animation: none !important; }

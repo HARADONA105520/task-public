@@ -78,9 +78,9 @@ export function ChooseViewer({ members, onChoose }: { members: Holder[]; onChoos
 
 export function Logo() {
   return (
-    <span className="logo">
+    <h1 className="logo">
       <i aria-hidden="true" />
       タマどこ
-    </span>
+    </h1>
   );
 }

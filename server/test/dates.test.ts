@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  addMonths, alignDue, diffDays, futureOccurrences, isValidDate, nextOccurrence, nowInTokyo, type Repeat, repeatLabel, todayInTokyo,
+  addMonths, alignDue, anchorDayFor, diffDays, futureOccurrences, isValidDate, nextOccurrence, nowInTokyo, type Repeat, repeatLabel, todayInTokyo,
 } from "../../shared/dates.ts";
 
 const rule = (repeat: Partial<Repeat>): Repeat => ({
@@ -66,4 +66,14 @@ test("繰り返しの呼び名と、日本時間のいま", () => {
   assert.equal(repeatLabel(rule({ every: 2, weekdays: [2] })), "隔週火");
   assert.equal(repeatLabel(rule({ unit: "month", nth: { week: 2, weekday: 6 }, remaining: 3 })), "毎月第2土曜（残り3回）");
   assert.equal(nowInTokyo(new Date("2027-01-01T15:05:00Z")), "2027-01-02T00:05");
+});
+
+test("毎月・毎年の基準の日：直していなければ保ち、期限・単位・決め方を変えたら期限の日にする", () => {
+  const repeat = { unit: "month", every: 1, anchorDay: 31, weekdays: [], nth: null, until: null, remaining: null } as const;
+  const before = { dueOn: "2027-02-28", repeat: { ...repeat, weekdays: [] } };
+  assert.equal(anchorDayFor("2027-02-28", "month", before), 31);
+  assert.equal(anchorDayFor("2027-02-27", "month", before), 27);
+  assert.equal(anchorDayFor("2027-02-28", "year", before), 28);
+  assert.equal(anchorDayFor("2027-02-28", "month", { ...before, repeat: { ...before.repeat, nth: { week: -1, weekday: 0 } } }), 28);
+  assert.equal(anchorDayFor("2027-02-28", "month"), 28);
 });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { addDays, addMonths, futureOccurrences, weekday } from "../../shared/dates.ts";
+import { addDays, addMonths, futureOccurrences, WEEKDAYS, weekday } from "../../shared/dates.ts";
 import { DEFAULT_TASK_ICON } from "../../shared/icons.ts";
 import type { Task } from "./api.ts";
 import { dateLabel } from "./format.ts";
@@ -71,16 +71,18 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
               type="button"
               className={`cal-day ${mode === "month" && d.slice(0, 7) !== selected.slice(0, 7) ? "cal-other" : ""} ${d === state.today ? "cal-today" : ""}`}
               aria-pressed={d === selected}
-              aria-label={`${dateLabel(d)} ${items.length}件`}
               onClick={() => setSelected(d)}
             >
-              <span className="cal-date num">{Number(d.slice(8))}</span>
+              <span className="cal-date num">
+                <span className="sr-only">{Number(d.slice(5, 7))}/</span>{Number(d.slice(8))}
+                <span className="sr-only">（{WEEKDAYS[weekday(d)]}）{items.length}件</span>
+              </span>
               {items.slice(0, max).map(({ key, task, kind }) => (
                 <span
                   key={key}
                   className={`cal-item ${ballClass(holderOf(kind === "follow" ? task.watcherId : task.holderId))} ${kind === "upcoming" ? "cal-upcoming" : ""} ${task.status === "done" ? "cal-done" : ""}`}
                 >
-                  {kind === "due" || kind === "upcoming" ? (categoryOf(task.categoryId)?.icon ?? DEFAULT_TASK_ICON) : KINDS[kind].icon}
+                  <i aria-hidden="true">{kind === "due" || kind === "upcoming" ? (categoryOf(task.categoryId)?.icon ?? DEFAULT_TASK_ICON) : KINDS[kind].icon}</i>
                   <span>{task.title}</span>
                 </span>
               ))}

@@ -1,4 +1,4 @@
-import { alignDue, dayOfMonth, isValidDate, nextOccurrence, type Repeat, type RepeatUnit, WEEKDAYS, weekday } from "../../shared/dates.ts";
+import { alignDue, anchorDayFor, isValidDate, nextOccurrence, type Repeat, type RepeatUnit, WEEKDAYS, weekday } from "../../shared/dates.ts";
 import { dateLabel } from "./format.ts";
 
 /** 数字の欄は、消して打ち直す途中を許すために文字のまま持つ */
@@ -39,9 +39,15 @@ const UNITS: { unit: RepeatUnit; label: string; counter: string }[] = [
   { unit: "year", label: "年ごと", counter: "年ごと" },
 ];
 
-type Props = { due: string; value: RepeatDraft | null; onChange: (value: RepeatDraft | null) => void };
+type Props = {
+  due: string;
+  value: RepeatDraft | null;
+  onChange: (value: RepeatDraft | null) => void;
+  /** 直す前の内容。31日始まりの基準の「日」を、画面でも正しく見せるため */
+  before?: { dueOn: string | null; repeat: Repeat | null } | undefined;
+};
 
-export function RepeatFields({ due, value, onChange }: Props) {
+export function RepeatFields({ due, value, onChange, before }: Props) {
   if (!isValidDate(due)) return <p className="hint">🔁 繰り返しは、期限を決めると選べます</p>;
   const change = (part: Partial<RepeatDraft>) => value && onChange({ ...value, ...part });
   const pickUnit = (unit: string) =>
@@ -86,7 +92,7 @@ export function RepeatFields({ due, value, onChange }: Props) {
             aria-label="決め方"
             onChange={(e) => change({ nth: e.target.value ? { week: Number(e.target.value), weekday: value.nth?.weekday ?? weekday(due) } : null })}
           >
-            <option value="">{dayOfMonth(due)}日</option>
+            <option value="">{anchorDayFor(due, "month", before)}日</option>
             {[1, 2, 3, 4].map((n) => <option key={n} value={n}>第{n}</option>)}
             <option value={-1}>最後の</option>
           </select>
@@ -114,14 +120,14 @@ export function RepeatFields({ due, value, onChange }: Props) {
           )}
         </div>
       )}
-      {value && <Preview due={due} draft={value} />}
+      {value && <Preview due={due} draft={value} anchorDay={anchorDayFor(due, value.unit, before)} />}
     </fieldset>
   );
 }
 
 /** 決めた内容が思ったとおりか、実際の日付で確かめられるようにする */
-function Preview({ due, draft }: { due: string; draft: RepeatDraft }) {
-  const repeat: Repeat = { ...fromDraft(draft), anchorDay: dayOfMonth(due) };
+function Preview({ due, draft, anchorDay }: { due: string; draft: RepeatDraft; anchorDay: number }) {
+  const repeat: Repeat = { ...fromDraft(draft), anchorDay };
   if (!Number.isInteger(repeat.every) || repeat.every < 1) return null;
   const first = alignDue(due, repeat);
   const next: string[] = [];

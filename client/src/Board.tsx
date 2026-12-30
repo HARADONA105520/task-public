@@ -91,8 +91,8 @@ type LaneProps = { title: string; holder?: Holder; icon?: string; showHolder?: b
 
 function Lane({ title, holder, icon, showHolder = false, tasks, empty }: LaneProps) {
   return (
-    <section className="lane">
-      <h2 className="lane-head">
+    <section className="lane" data-home>
+      <h2 className="lane-head" tabIndex={-1}>
         {holder ? <Ball holder={holder} size="l" /> : <span className={`ball ball-l ${showHolder ? "ball-ext" : "ball-none"}`} aria-hidden="true">{icon}</span>}
         <span>{title}</span>
         <span className="lane-count num">{tasks.length}</span>

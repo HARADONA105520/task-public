@@ -52,6 +52,8 @@ async function handleAction(req: IncomingMessage, res: ServerResponse, db: Db) {
     const ctx: Ctx = { db, viewerId: body.data.viewerId, now: () => new Date() };
     sendJson(res, 200, { result: runAction(ctx, body.data.action, body.data.args) });
   } catch (error) {
+    // 読み切らずに断った接続を使い回すと、次の操作が巻き添えで失敗する
+    if (!req.complete) res.setHeader("connection", "close");
     if (error instanceof UserError) {
       sendJson(res, error.code === "conflict" ? 409 : 400, { error: { code: error.code, message: error.message } });
     } else {

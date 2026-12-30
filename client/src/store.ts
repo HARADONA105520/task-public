@@ -65,7 +65,7 @@ export function useStore() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), toast.undo ? 7000 : 4000);
+    const timer = setTimeout(() => setToast(null), toast.undo || toast.tone === "error" ? 9000 : 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -114,6 +114,7 @@ export type AppContext = {
   viewer: Holder;
   partner: Holder;
   run: Store["run"];
+  toast: Store["toast"];
   setToast: Store["setToast"];
   openTask: (id: number) => void;
   holderOf: (id: number | null) => Holder | undefined;
@@ -121,7 +122,7 @@ export type AppContext = {
   /** 人ごとのタマの色（誰の画面で見ても同じ） */
   ballClass: (holder: Holder | undefined) => string;
   /** 完了にする。うまくいったら true */
-  complete: (id: number) => Promise<boolean>;
+  complete: (task: Task) => Promise<boolean>;
   /** タマを渡す。うまくいったら true */
   pass: (task: Task, args: Omit<ActionArgs<"passTask">, "id" | "version">) => Promise<boolean>;
   remove: (task: Task) => Promise<void>;

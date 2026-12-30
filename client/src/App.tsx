@@ -2,7 +2,9 @@ import { resetDemo } from "#transport";
 import { useEffect, useRef, useState } from "react";
 import { Board } from "./Board.tsx";
 import { Calendar } from "./Calendar.tsx";
+import type { Task } from "./api.ts";
 import { alertsOf, concerns } from "../../shared/alerts.ts";
+import { readDraft } from "./draft.ts";
 import { dateLabel } from "./format.ts";
 import { List } from "./List.tsx";
 import { ShowView } from "./ShowView.tsx";
@@ -18,7 +20,7 @@ const TABS = [
   { key: "calendar", icon: "📅", label: "カレンダー" },
 ] as const;
 
-type Panel = { type: "task"; id: number } | { type: "edit"; id: number; loadedAt: number } | { type: "new"; dueOn?: string | undefined } | { type: "settings" };
+type Panel = { type: "task"; id: number } | { type: "edit"; id: number; task: Task; loadedAt: number } | { type: "new"; dueOn?: string | undefined } | { type: "settings" };
 
 export function App() {
   const store = useStore();
@@ -69,6 +71,31 @@ function useDoubleTapGuard() {
   }, []);
 }
 
+/**
+ * 押したカードが別の場所へ移ると、フォーカスが消えて、キーボードや読み上げの人が画面の先頭に戻されてしまう。
+ * もとあった列の見出し（なければ本文）に移して、続きから操作できるようにする。
+ */
+function useFocusRescue() {
+  const last = useRef<Element | null>(null);
+  const home = useRef<Element | null>(null);
+  useEffect(() => {
+    const remember = (e: FocusEvent) => {
+      last.current = e.target as Element;
+      // ダイアログの中では、開く前にいた列を覚えたままにする
+      if (!last.current.closest("dialog")) home.current = last.current.closest("[data-home]");
+    };
+    document.addEventListener("focusin", remember);
+    return () => document.removeEventListener("focusin", remember);
+  }, []);
+  useEffect(() => {
+    if (!last.current || last.current.isConnected || document.activeElement !== document.body) return;
+    const dialog = document.querySelector("dialog[open]");
+    const place = dialog ? dialog.querySelector("h2") : home.current?.isConnected ? home.current.querySelector("h2") : document.querySelector("main");
+    last.current = null;
+    place?.focus({ preventScroll: true });
+  });
+}
+
 function ToastView({ store: { toast, setToast } }: { store: Store }) {
   const ref = useRef<HTMLDivElement>(null);
   // ダイアログより手前に出すため、popover を開き直して一番上に置く
@@ -79,32 +106,44 @@ function ToastView({ store: { toast, setToast } }: { store: Store }) {
     return () => el.hidePopover();
   }, [toast]);
   return (
-    <div className="toast-area" role="status" popover="manual" ref={ref}>
-      {toast && (
-        <div className={`toast toast-${toast.tone}`}>
-          {toast.message}
-          {toast.undo && (
-            <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>取り消す</button>
-          )}
-        </div>
-      )}
-    </div>
+    <>
+      {/* popover は出るまで読み上げの対象にならないので、常にある場所で知らせる（ダイアログの中は Modal が知らせる） */}
+      <p className="sr-only" role="status">{toast?.message}</p>
+      <div className="toast-area" popover="manual" ref={ref}>
+        {toast && (
+          <div className={`toast toast-${toast.tone}`}>
+            {toast.message}
+            {toast.undo && (
+              <button type="button" onClick={() => { toast.undo?.(); setToast(null); }}>取り消す</button>
+            )}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
+/** 入力の途中でページが読み直されていたら、その続きを開く */
+function resumePanel(viewerId: number): Panel | null {
+  const { task } = readDraft(viewerId, true) ?? {};
+  if (task && readDraft(viewerId, true)?.open) return { type: "edit", id: task.id, task, loadedAt: Date.now() };
+  return readDraft(viewerId, false)?.open ? { type: "new" } : null;
+}
+
 function Main({ store, state, viewer }: { store: Store; state: AppContext["state"]; viewer: AppContext["viewer"] }) {
-  const { run, setToast, chooseViewer, allDone, showAllDone } = store;
+  const { run, toast, setToast, chooseViewer, allDone, showAllDone } = store;
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("board");
   const openTab = (key: typeof tab) => {
     setTab(key);
     scrollTo(0, 0);
   };
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(() => resumePanel(viewer.id));
   const [show, setShow] = useState<(Show & { no: number }) | null>(null);
   const play = (next: Show) => setShow({ ...next, no: Date.now() });
   const [passed, setPassed] = useState("");
   const removing = useRef(false);
   useDoubleTapGuard();
+  useFocusRescue();
   // ダイアログを開くと後ろの「取り消す」は押せなくなるので、お知らせごと片づける。演出も、閉じたあとに出直さないように止める
   useEffect(() => {
     if (!panel) return;
@@ -112,7 +151,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     setShow(null);
   }, [panel, setToast]);
   const close = () => setPanel(null);
-  const edit = (id: number) => setPanel({ type: "edit", id, loadedAt: Date.now() });
+  const edit = (task: Task) => setPanel({ type: "edit", id: task.id, task, loadedAt: Date.now() });
 
   const members = state.holders.filter((h) => h.kind === "member");
   const partner = members.find((h) => h.id !== viewer.id) as AppContext["partner"];
@@ -121,14 +160,20 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     viewer,
     partner,
     run,
+    toast,
     setToast,
     openTask: (id) => setPanel({ type: "task", id }),
     holderOf: (id) => state.holders.find((h) => h.id === id),
     categoryOf: (id) => state.categories.find((c) => c.id === id),
     ballClass: (h) => (!h ? "ball-none" : h.kind === "member" ? (h.id === members[0]?.id ? "ball-1" : "ball-2") : "ball-ext"),
-    complete: async (id) => {
-      const result = await run("completeTask", { id });
+    complete: async ({ id, dueOn }) => {
+      const result = await run("completeTask", { id, dueOn });
       if (!result) return false;
+      // 相手の完了を、自分の完了のつもりで取り消してしまわないように、「取り消す」は出さない
+      if (result.already && result.doneBy !== viewer.id) {
+        setToast({ message: "相手が先に完了していました", tone: "ok" });
+        return true;
+      }
       play({ type: "done", holderId: viewer.id });
       setToast({
         message: result.nextDueOn ? `完了！ 次回は${dateLabel(result.nextDueOn)}です` : "完了！",
@@ -163,7 +208,8 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
   }, [mine]);
 
   const panelTask = panel && "id" in panel ? state.tasks.find((t) => t.id === panel.id) : undefined;
-  const openTaskGone = panel !== null && "id" in panel && !panelTask;
+  // 直している途中なら、書いたものを失わないように閉じない（TaskForm が知らせる）
+  const openTaskGone = panel?.type === "task" && !panelTask;
   useEffect(() => {
     if (!openTaskGone || removing.current) return;
     setPanel(null);
@@ -174,7 +220,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     <Context value={context}>
       <header className="top">
         <Logo />
-        <nav className="tabs">
+        <nav className="tabs" aria-label="画面の切り替え">
           {TABS.map((t) => (
             <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => openTab(t.key)}><span aria-hidden="true">{t.icon}</span> {t.label}</button>
           ))}
@@ -190,7 +236,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
           <button type="button" className="btn btn-quiet" aria-label="設定" onClick={() => setPanel({ type: "settings" })}>⚙️</button>
         </div>
       </header>
-      <main className="page">
+      <main className="page" tabIndex={-1}>
         {tab === "board" && <Board />}
         {tab === "list" && <List />}
         {tab === "calendar" && <Calendar onAdd={(dueOn) => setPanel({ type: "new", dueOn })} />}
@@ -201,9 +247,11 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
       {panel?.type === "settings" && <Settings onClose={close} />}
       {panel?.type === "new" && <TaskForm onClose={close} {...(panel.dueOn && { dueOn: panel.dueOn })} />}
       {panel?.type === "task" && panelTask && (
-        <TaskDetail key={panelTask.id} task={panelTask} onClose={close} onEdit={() => edit(panelTask.id)} />
+        <TaskDetail key={panelTask.id} task={panelTask} onClose={close} onEdit={() => edit(panelTask)} />
       )}
-      {panel?.type === "edit" && panelTask && <TaskForm key={panel.loadedAt} task={panelTask} onClose={close} onReload={() => edit(panelTask.id)} />}
+      {panel?.type === "edit" && (
+        <TaskForm key={panel.loadedAt} task={panelTask ?? panel.task} gone={!panelTask} onClose={close} onReload={() => panelTask && edit(panelTask)} />
+      )}
     </Context>
   );
 }

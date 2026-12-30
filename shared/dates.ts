@@ -106,6 +106,17 @@ export function alignDue(due: string, repeat: Pick<Repeat, "unit" | "weekdays" |
   return due;
 }
 
+/**
+ * 毎月・毎年の繰り返しで基準にする「日」。
+ * 期限も単位も変えていないなら、もともとの日を保つ（31日始まりのタスクを2月に直しても、28日に固定されないように）。
+ * 「第2土曜」から日付の繰り返しに変えたときは、前の基準は使わず、いまの期限の日にする。
+ */
+export function anchorDayFor(due: string, unit: RepeatUnit, before?: { dueOn: string | null; repeat: Repeat | null }): number {
+  const old = before?.repeat;
+  const keep = old && (unit === "month" || unit === "year") && before.dueOn === due && old.unit === unit && !old.nth;
+  return keep ? old.anchorDay : dayOfMonth(due);
+}
+
 /** いまの回より後の回を、順に返す。終わりの条件が来たら止まる */
 function* occurrences(due: string, repeat: Repeat): Generator<{ date: string; repeat: Repeat }> {
   let current = repeat;

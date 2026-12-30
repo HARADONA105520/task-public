@@ -33,5 +33,7 @@ export async function callAction<K extends ActionName>(
     throw new ApiError("サーバーにつながりません。つながりしだい、自動で更新します", "offline");
   }
   if (body.error) throw new ApiError(body.error.message, body.error.code);
-  return body.result as ActionResult<K>;
+  // 空の返事で画面を作り直すと、入力の途中でも最初の画面に戻ってしまう
+  if (body.result === undefined) throw new ApiError("サーバーの返事を読み取れませんでした。少し待つと、自動で更新します", "offline");
+  return body.result;
 }
