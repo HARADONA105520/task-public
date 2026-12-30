@@ -3,7 +3,7 @@
 // お試し版ではブラウザーの中でも動くので、Node の機能はここで使わない（db-node.ts に分けてある）。
 
 import type { z } from "zod";
-import { MIGRATE_1_TO_2, MIGRATE_2_TO_3, SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
+import { MIGRATE_1_TO_2, MIGRATE_2_TO_3, MIGRATE_3_TO_4, SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
 
 type Param = string | number | null;
 type Row = Record<string, unknown>;
@@ -54,9 +54,12 @@ export function prepareDb(db: Db) {
   } else if (version === 1 || version === 2) {
     transaction(db, () => {
       if (version === 1) db.exec(MIGRATE_1_TO_2);
-      db.exec(`${MIGRATE_2_TO_3}; PRAGMA user_version = 3;`);
+      // 表はいまの形で作り直すので、版4の列もここで入る
+      db.exec(`${MIGRATE_2_TO_3}; PRAGMA user_version = ${SCHEMA_VERSION};`);
       if (db.prepare("PRAGMA foreign_key_check").get()) throw new Error("DBを新しい形に直せませんでした");
     });
+  } else if (version === 3) {
+    transaction(db, () => db.exec(`${MIGRATE_3_TO_4}; PRAGMA user_version = ${SCHEMA_VERSION};`));
   } else if (version !== SCHEMA_VERSION) {
     throw new Error(`DBのバージョン(${version})が、アプリの想定(${SCHEMA_VERSION})と違います`);
   }

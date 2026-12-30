@@ -294,6 +294,7 @@ for (const [backend, newDb] of Object.entries(backends)) {
           () => call("reopenTask", { id }),
           () => call("reopenTask", { id }),
           () => call("skipTask", { id, version }),
+          () => call("receiveTask", { id }),
           () => call("setStep", { stepId: t.steps[random(t.steps.length)]?.id ?? 1, done: random(2) === 0 }),
           () => call("updateTask", { id, version, title: `x${n}`, dueOn: t.dueOn, repeat: t.repeat, steps: random(4) === 0 ? steps.slice(1) : steps }),
           () => call("addComment", { id, message: `${n}` }),
@@ -312,6 +313,9 @@ for (const [backend, newDb] of Object.entries(backends)) {
         assert.equal(new Set(openSeries).size, openSeries.length, `${where}：同じ繰り返しに、終わっていない回が2つある`);
         for (const r of rows) {
           assert.equal(r.watcher_id !== null, r.kind === "external", `${where}：外にあるときだけ見守り役がいる`);
+          if (r.delivering_from !== null) {
+            assert.ok(r.kind === "member" && r.holder_id !== r.delivering_from && r.status !== "done", `${where}：配達中は、家族から家族へ渡して、まだ終わっていないものだけ`);
+          }
           assert.equal(r.done_at !== null, r.status === "done", `${where}：完了の印と完了日時がそろう`);
           assert.equal(r.done_by !== null, r.status === "done", `${where}：完了の印と完了した人がそろう`);
         }

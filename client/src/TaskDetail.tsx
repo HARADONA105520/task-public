@@ -5,11 +5,11 @@ import { callAction, type Step, type Task, type TaskEvent } from "./api.ts";
 import { dateLabel, dateTimeLabel, localDateTimeLabel, sinceLabel } from "./format.ts";
 import { useApp } from "./store.ts";
 import {
-  Ball, CategoryTag, Contact, DueChip, HolderPicker, IconPicker, Modal, Progress, type Wait, WaitChip, WaitFields, WatchFields,
+  Ball, CategoryTag, Contact, DeliveryChip, DueChip, HolderPicker, IconPicker, Modal, Progress, type Wait, WaitChip, WaitFields, WatchFields,
 } from "./ui.tsx";
 
 export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () => void; onEdit: () => void }) {
-  const { state, viewer, run, setToast, complete, pass, remove, holderOf } = useApp();
+  const { state, viewer, run, setToast, complete, pass, receive, remove, holderOf } = useApp();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const holder = holderOf(task.holderId);
   const done = task.status === "done";
@@ -41,12 +41,16 @@ export function TaskDetail({ task, onClose, onEdit }: { task: Task; onClose: () 
               {holder ? <>タマは <strong>{holder.name}</strong> に</> : <strong>持つ人は未定</strong>}
               <span className="since">{sinceLabel(task.ballSince, state.today)}</span>
             </p>
+            <DeliveryChip task={task} />
             <WaitChip task={task} />
             {task.lastNote && <p className="bubble">{holderOf(task.lastNote.by)?.icon} {task.lastNote.message}</p>}
             {holder?.contact && <p className="contact"><Contact value={holder.contact} /></p>}
+            {task.holderId === viewer.id && task.deliveringFrom !== null && (
+              <button type="button" className="btn btn-small btn-primary" onClick={async () => { if (await receive(task)) onClose(); }}>📦 受け取る</button>
+            )}
             {task.holderId !== viewer.id && (
-              <button type="button" className="btn btn-small btn-primary" onClick={async () => { if (await pass(task, { toId: viewer.id })) onClose(); }}>
-                {holder ? "🙌 受け取る" : "🙋 わたしが持つ"}
+              <button type="button" className="btn btn-small btn-primary" onClick={async () => { if (await pass(task, { toId: viewer.id, recall: task.deliveringFrom === viewer.id })) onClose(); }}>
+                {task.deliveringFrom === viewer.id ? "↩️ 呼び戻す" : holder ? "🙌 受け取る" : "🙋 わたしが持つ"}
               </button>
             )}
           </div>
@@ -315,6 +319,8 @@ function History({ task }: { task: Task }) {
         return `🔁 前の回が終わり、この回ができました（持つ人：${name(e.toId)}）`;
       case "passed":
         return `⚽ ${name(e.fromId)} → ${name(e.toId)}`;
+      case "received":
+        return `🤝 ${actor}が受け取り`;
       case "comment":
         return `💬 ${actor}`;
       case "step_done":

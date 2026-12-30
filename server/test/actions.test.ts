@@ -141,10 +141,10 @@ for (const [backend, newDb] of Object.entries(backends)) {
     const next = tasks().find((t) => t.id !== id)!;
     const { events } = callA("getHistory", { taskId: next.id });
     assert.deepEqual(events.map((e) => [e.type, e.dueOn]), [
-      ["repeated", "2027-01-17"], ["done", "2027-01-10"], ["passed", "2027-01-10"], ["created", "2027-01-10"],
+      ["repeated", "2027-01-17"], ["done", "2027-01-10"], ["received", "2027-01-10"], ["passed", "2027-01-10"], ["created", "2027-01-10"],
     ]);
     assert.equal(next.createdBy, a);
-    assert.equal(callA("getHistory", { taskId: id }).events.length, 3);
+    assert.equal(callA("getHistory", { taskId: id }).events.length, 4);
   });
 
   test(`${backend}: ` + "未定で作り、拾って、未定に戻せる", () => {
@@ -212,7 +212,7 @@ for (const [backend, newDb] of Object.entries(backends)) {
     callA("updateTask", { id, version: task(id).version, title: "y", note: "z", steps: task(id).steps.map(({ id, title }) => ({ id, title })) });
     const events = callA("getHistory", { taskId: id }).events;
     assert.deepEqual(events.map((e) => [e.type, e.message]), [
-      ["edited", "名前・メモ"], ["step_done", "書く"], ["passed", ""], ["comment", "三"], ["passed", "二"], ["created", "一"],
+      ["edited", "名前・メモ"], ["step_done", "書く"], ["received", ""], ["passed", ""], ["comment", "三"], ["received", ""], ["passed", "二"], ["created", "一"],
     ]);
   });
 

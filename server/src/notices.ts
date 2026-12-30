@@ -2,6 +2,7 @@
 
 import { alertsOf, concerns } from "../../shared/alerts.ts";
 import type { EventType, Holder, Task } from "./actions.ts";
+import { todayInTokyo } from "../../shared/dates.ts";
 import type { Db } from "./runtime.ts";
 
 /** toMe は、自分が動く番になった知らせ */
@@ -28,13 +29,17 @@ export function noticesFor(db: Db, memberId: number, afterId: number): Notice[] 
     .prepare(
       `SELECT e.*, t.title, t.holder_id, t.watcher_id FROM events e JOIN tasks t ON t.id = e.task_id
        WHERE e.id > ? AND e.actor_id != ? AND t.deleted_at IS NULL
-         AND (e.type IN ('created', 'passed', 'comment', 'done', 'reopened') OR (e.type = 'watch_changed' AND e.to_id = ?))
+         AND (e.type IN ('created', 'passed', 'comment', 'done', 'reopened') OR (e.type IN ('watch_changed', 'received') AND e.to_id = ?))
+         -- もう受け取った・呼び戻された・終わったタマを、「届きました」として出さない
+         AND NOT (e.type IN ('created', 'passed') AND e.to_id = ?
+           AND EXISTS (SELECT 1 FROM events r WHERE r.task_id = e.task_id AND r.id > e.id
+             AND (r.type = 'done' OR (r.type IN ('received', 'passed') AND r.from_id = ?))))
        ORDER BY e.id DESC LIMIT 50`,
     )
-    .all(afterId, memberId, memberId) as unknown as Row[];
+    .all(afterId, memberId, memberId, memberId, memberId) as unknown as Row[];
   return rows.map((e) => {
     const [icon, what] = describe(e, memberId, (id) => (id === null ? "未定" : (names.get(id) ?? "")));
-    return { id: e.id, toMe: e.to_id === memberId, taskId: e.task_id, icon, text: `${what}：${e.title}`, message: e.type === "watch_changed" ? "" : e.message, at: e.at };
+    return { id: e.id, toMe: e.type !== "received" && e.to_id === memberId, taskId: e.task_id, icon, text: `${what}：${e.title}`, message: e.type === "watch_changed" ? "" : e.message, at: e.at };
   });
 }
 
@@ -49,6 +54,8 @@ function describe(e: Row, me: number, name: (id: number | null) => string): [str
       if (e.to_id === me) return ["🙌", `${actor}からタマが届きました`];
       if (e.to_id === e.actor_id) return ["🙋", `${actor}がタマを受け取りました`];
       return e.to_id === null ? ["❔", `${actor}が未定に戻しました`] : ["⚽", `${actor}が${name(e.to_id)}に渡しました${watching}`];
+    case "received":
+      return ["🤝", `${actor}が受け取りました`];
     case "comment":
       return ["💬", `${actor}のひとこと`];
     case "done":
@@ -85,6 +92,12 @@ export function digestFor(member: Holder, tasks: Task[], holders: Holder[], now:
     };
     blocks.push(`${label}\n${items.map(line).join("\n")}`);
   }
+  const arrived = tasks.filter((t) => t.deliveringFrom !== null && t.holderId === member.id);
+  if (arrived.length > 0) blocks.push(`📦 届いていて、まだ受け取っていないタマ ${arrived.length}個`);
+  const waiting = tasks.filter((t) => t.deliveringFrom === member.id && todayInTokyo(new Date(t.ballSince)) < now.slice(0, 10));
+  if (waiting.length > 0) blocks.push(`📦 渡したまま、まだ受け取られていないタマ\n${waiting.map((t) => `・${t.title}`).join("\n")}`);
+  // 配達の知らせだけの日も、まとめが送られるように数える
+  for (const t of [...arrived, ...waiting]) used.add(t.id);
   const undecided = tasks.filter((t) => t.status !== "done" && t.holderId === null).length;
   if (undecided > 0) blocks.push(`❔ 持つ人が未定のタマ ${undecided}個`);
   return { holderId: member.id, name: member.name, count: used.size, text: blocks.join("\n\n") };

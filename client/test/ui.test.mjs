@@ -161,6 +161,27 @@ describe("画面", { concurrency: 6 }, () => {
     assert.equal(await page.getByLabel("タスク名").inputValue(), "旅行の計画");
   });
 
+  test("渡すと配達中になり、相手が受け取ると渡した人に知らせる", async (t) => {
+    const { a, b, open } = await start(t);
+    const [mine, theirs] = [await open(a), await open(b)];
+    await mine.locator(".card-main", { hasText: "保育園の延長申請" }).click();
+    await mine.getByLabel("ひとこと（任意）").fill("勤務証明をお願い");
+    await mine.getByRole("button", { name: "⚽ 渡す" }).click();
+    await mine.locator(".scene-depart", { hasText: "ミュズ丸があおいへ届けに行きました" }).waitFor();
+    await card(mine, "保育園の延長申請").getByText("配達中").waitFor();
+    assert.ok(await mine.getByRole("button", { name: "保育園の延長申請、あおいへ配達中" }).count());
+    await refresh(theirs);
+    const arrived = theirs.getByRole("region", { name: "届いたタマ" });
+    await arrived.getByText("勤務証明をお願い").waitFor();
+    await theirs.addScriptTag({ content: axe });
+    assert.deepEqual(await theirs.evaluate(async () => (await axe.run()).violations.map((v) => v.id)), []);
+    await arrived.getByRole("button", { name: "保育園の延長申請を受け取る" }).click();
+    await theirs.locator(".scene-receive").waitFor();
+    await refresh(mine);
+    await mine.locator(".news", { hasText: "あおいが受け取りました：保育園の延長申請" }).waitFor();
+    assert.equal(await card(mine, "保育園の延長申請").getByText("配達中").count(), 0);
+  });
+
   // 入力の途中で最初の画面に戻ってしまわないこと。reopen は、閉じたり読み直したりしたあとに続きを開く手順
   const TITLE = "入力途中の用事";
   const broken = (status, body) => async ({ page }) => {

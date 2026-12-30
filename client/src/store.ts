@@ -10,12 +10,17 @@ import {
   type Holder,
   type Task,
 } from "./api.ts";
+import type { CourierName } from "./Courier.tsx";
 
 const POLL_MS = 10_000;
 const VIEWER_KEY = "tama-doko:viewer";
 
 /** 画面いっぱいに出す演出 */
-export type Show = { type: "pass"; fromId: number | null; toId: number | null } | { type: "done"; holderId: number };
+export type Show =
+  | { type: "pass"; fromId: number | null; toId: number | null }
+  | { type: "depart"; fromId: number; toId: number; icon: string }
+  | { type: "receive"; fromId: number; toId: number; icon: string }
+  | { type: "done"; holderId: number };
 
 export type Toast = { message: string; tone: "ok" | "error"; undo?: () => void };
 
@@ -125,6 +130,10 @@ export type AppContext = {
   complete: (task: Task) => Promise<boolean>;
   /** タマを渡す。うまくいったら true */
   pass: (task: Task, args: Omit<ActionArgs<"passTask">, "id" | "version">) => Promise<boolean>;
+  /** 届いたタマを受け取る */
+  receive: (task: Task) => Promise<boolean>;
+  /** その人が渡すタマを運ぶ忍び */
+  courierOf: (fromId: number | null) => CourierName;
   remove: (task: Task) => Promise<void>;
   /** 60日より前に完了したタスクも読み込んでいるか */
   allDone: boolean;

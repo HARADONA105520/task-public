@@ -1,0 +1,87 @@
+/* 配達中の忍び（ミュズ丸・くのまる）。動かすのは transform と opacity だけ。
+   「動きを減らす」を選んでいる人には、theme.css の最後の決まりで止まり、荷物を掲げて立つ絵になる */
+
+.courier { display: block; width: 100%; overflow: visible; }
+.courier-left, .courier-left text { transform: scaleX(-1); transform-box: fill-box; transform-origin: center; }
+.courier-left { transform-box: border-box; }
+.courier-myuzumaru { --suit: #33457d; --trim: #f2b632; --scarf: #d9472b; }
+.courier-kunomaru { --suit: #86407a; --trim: #ffd0df; --scarf: #2a9d83; }
+.c-all, .c-ball, .c-leg, .c-scarf, .c-eyes, .c-shadow, .c-smoke { transform-box: fill-box; }
+.c-all { transform-origin: 50% 100%; }
+.c-shadow { fill: rgb(0 0 0 / 0.2); transform-origin: center; }
+.c-body { fill: var(--suit); }
+.c-hair { fill: #4a2b3c; }
+.c-face { fill: #ffe2c6; }
+.c-eyes { fill: #2b2222; transform-origin: center; }
+.c-cheek { fill: #f59b8b; opacity: 0.7; }
+.c-band { fill: none; stroke: var(--trim); stroke-width: 6; stroke-linecap: round; }
+.c-plate { fill: #fff; stroke: var(--trim); stroke-width: 2; stroke-linejoin: round; }
+.c-scarf { fill: var(--scarf); transform-origin: 100% 50%; }
+.c-leg { fill: none; stroke: var(--suit); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; transform-origin: 20% 0; }
+.c-arm { fill: none; stroke: var(--suit); stroke-width: 9; stroke-linecap: round; }
+.c-ball { transform-origin: center; }
+.c-ball text { font-size: 17px; text-anchor: middle; dominant-baseline: central; }
+.c-ball .ball-1 { fill: var(--p1); }
+.c-ball .ball-2 { fill: var(--p2); }
+.c-smoke { fill: #fff; stroke: #b9c6c1; opacity: 0; transform-origin: center; }
+
+/* 走る */
+.courier-run .c-all { animation: c-bounce 0.32s ease-in-out infinite alternate; }
+.courier-run .c-leg-back { animation: c-stride 0.32s ease-in-out infinite alternate; }
+.courier-run .c-leg-front { animation: c-stride 0.32s ease-in-out infinite alternate-reverse; }
+.courier-run .c-scarf { animation: c-flutter 0.24s ease-in-out infinite alternate; }
+/* 待つ */
+.courier-wait .c-all { animation: c-breathe 1.8s ease-in-out infinite alternate; }
+.courier-wait .c-eyes, .courier-run .c-eyes { animation: c-blink 3.6s infinite; }
+.courier-wait .c-scarf { animation: c-flutter 1.4s ease-in-out infinite alternate; }
+/* 渡して、おじぎして、消える */
+.courier-hand .c-ball { animation: c-throw 0.6s 0.3s cubic-bezier(0.4, 0, 0.7, 1) both; }
+.courier-hand .c-all { animation: c-bow 1.7s both; }
+.courier-hand .c-smoke { animation: c-poof 0.6s 1.3s ease-out both; }
+.courier-hand .c-shadow { animation: c-fade 0.2s 1.45s both; }
+
+@keyframes c-bounce { from { transform: rotate(5deg); } to { transform: translateY(-6px) rotate(8deg); } }
+@keyframes c-stride { from { transform: rotate(38deg); } to { transform: rotate(-38deg); } }
+@keyframes c-flutter { from { transform: rotate(-9deg); } to { transform: rotate(12deg); } }
+@keyframes c-breathe { to { transform: scale(1.02, 0.97); } }
+@keyframes c-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.1); } }
+@keyframes c-throw { 50% { transform: translate(52px, -20px) scale(1.15); opacity: 1; } 99% { opacity: 1; } 100% { transform: translate(100px, 30px) scale(0.6); opacity: 0; } }
+@keyframes c-bow { 0%, 52% { transform: none; opacity: 1; } 62%, 78% { transform: rotate(16deg) scaleY(0.94); opacity: 1; } 84% { transform: none; opacity: 1; } 90%, 100% { transform: none; opacity: 0; } }
+@keyframes c-poof { 0% { transform: scale(0.3); opacity: 0; } 35% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes c-fade { to { opacity: 0; } }
+
+/* ---- 画面いっぱいの場面 ---- */
+.scene {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  gap: 0 10px;
+  width: min(340px, 92vw);
+  padding: 22px 24px 14px;
+  overflow: hidden;
+  border-radius: 32px;
+  background: var(--field);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.3);
+}
+.scene strong { grid-column: 1 / -1; margin-top: 8px; font-size: 15px; text-align: center; overflow-wrap: anywhere; }
+.scene-depart { animation: show-in 1.7s both; }
+.scene-runner { width: 96px; animation: scene-dash 1.45s cubic-bezier(0.6, 0, 0.9, 0.6) both; }
+.scene-receive { grid-template-columns: 1fr auto; animation: show-in 2s both; }
+.scene-receive .courier { width: 96px; justify-self: center; }
+.scene-receive .show-catch { animation-delay: 0.85s; }
+@keyframes scene-dash { 0%, 18% { transform: none; } 100% { transform: translateX(300px); } }
+
+/* ---- コートの配達中 ---- */
+.road { grid-column: 1 / -1; display: grid; justify-items: center; gap: 2px; margin: 0 10px 8px; padding: 6px 10px 4px; border: 2px dashed var(--field-line); border-radius: 20px; }
+.road .court-ball { width: 58px; border-radius: 16px; }
+
+/* ---- 届いたタマ ---- */
+.arrived { display: grid; gap: 8px; margin-bottom: 14px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); }
+.arrived h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 16px; }
+.arrived h2 .btn { margin-left: auto; }
+.arrived li { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.arrived li > .courier { flex: none; width: 52px; }
+.arrived-body { display: grid; flex: 1; gap: 2px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.arrived-body .bubble { white-space: normal; }
+.delivery-chip { justify-self: start; padding: 0 8px; border: 1px dashed var(--muted); border-radius: 6px; font-size: 14px; }

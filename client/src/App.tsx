@@ -5,6 +5,8 @@ import { Calendar } from "./Calendar.tsx";
 import type { Task } from "./api.ts";
 import { alertsOf, concerns } from "../../shared/alerts.ts";
 import { readDraft } from "./draft.ts";
+import { COURIER_LABELS } from "./Courier.tsx";
+import { DEFAULT_TASK_ICON } from "../../shared/icons.ts";
 import { dateLabel } from "./format.ts";
 import { List } from "./List.tsx";
 import { ShowView } from "./ShowView.tsx";
@@ -155,6 +157,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
 
   const members = state.holders.filter((h) => h.kind === "member");
   const partner = members.find((h) => h.id !== viewer.id) as AppContext["partner"];
+  const iconOf = (task: Task) => state.categories.find((c) => c.id === task.categoryId)?.icon ?? DEFAULT_TASK_ICON;
   const context: AppContext = {
     state,
     viewer,
@@ -185,11 +188,21 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     pass: async (task, args) => {
       const result = await run("passTask", { ...args, id: task.id, version: task.version });
       if (!result) return false;
-      play({ type: "pass", fromId: task.holderId, toId: result.toId });
+      const toPartner = result.toId === partner.id;
+      play(toPartner ? { type: "depart", fromId: viewer.id, toId: partner.id, icon: iconOf(task) } : { type: "pass", fromId: task.holderId, toId: result.toId });
       const to = state.holders.find((h) => h.id === result.toId)?.name ?? args.newExternalName;
-      setPassed(result.toId === null ? "タマを未定に戻しました" : `タマを${to}に渡しました`);
+      setPassed(
+        result.toId === null ? "タマを未定に戻しました" : toPartner ? `${COURIER_LABELS[context.courierOf(viewer.id)]}が${to}へ届けに行きました` : `タマを${to}に渡しました`,
+      );
       return true;
     },
+    receive: async (task) => {
+      if (!(await run("receiveTask", { id: task.id }))) return false;
+      play({ type: "receive", fromId: task.deliveringFrom ?? partner.id, toId: viewer.id, icon: iconOf(task) });
+      setPassed("タマを受け取りました");
+      return true;
+    },
+    courierOf: (fromId) => (fromId === members[0]?.id ? "myuzumaru" : "kunomaru"),
     remove: async (task) => {
       removing.current = true;
       const result = await run("deleteTask", { id: task.id, version: task.version }, "削除しました");

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { type AlertKey, alertsOf, concerns } from "../../shared/alerts.ts";
 import type { Holder, Task } from "./api.ts";
+import { DEFAULT_TASK_ICON } from "../../shared/icons.ts";
+import { Courier, COURIER_LABELS } from "./Courier.tsx";
 import { Court } from "./Court.tsx";
 import { ALERTS, dateTimeLabel } from "./format.ts";
 import { useApp } from "./store.ts";
@@ -19,6 +21,7 @@ export function Board() {
 
   return (
     <>
+      <Arrived tasks={open.filter((t) => t.deliveringFrom !== null && t.holderId === viewer.id)} />
       <News />
       <Court tasks={open} />
       <section className="alert-area">
@@ -50,16 +53,44 @@ export function Board() {
   );
 }
 
+/** 自分に届いて、まだ受け取っていないタマ */
+function Arrived({ tasks }: { tasks: Task[] }) {
+  const { openTask, receive, courierOf, ballClass, holderOf, categoryOf } = useApp();
+  const first = tasks[0];
+  if (!first) return null;
+  return (
+    <section className="arrived" aria-label="届いたタマ" data-home>
+      <h2 tabIndex={-1}>📦 {COURIER_LABELS[courierOf(first.deliveringFrom)]}がタマを届けに来ました</h2>
+      <ul>
+        {tasks.map((t) => (
+          <li key={t.id}>
+            <Courier who={courierOf(t.deliveringFrom)} pose="wait" ball={ballClass(holderOf(t.holderId))} icon={categoryOf(t.categoryId)?.icon ?? DEFAULT_TASK_ICON} />
+            <button type="button" className="arrived-body" onClick={() => openTask(t.id)}>
+              <strong>{t.title}</strong>
+              {t.lastNote && <span className="bubble">{holderOf(t.lastNote.by)?.icon} {t.lastNote.message}</span>}
+            </button>
+            <button type="button" className="btn btn-small btn-primary" aria-label={`${t.title}を受け取る`} onClick={() => receive(t)}>受け取る</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const NEWS_MAX = 5;
 
 /** 前に見たあとに、相手がしたこと */
 function News() {
-  const { state, run, openTask } = useApp();
+  const { state, viewer, run, openTask } = useApp();
   const [all, setAll] = useState(false);
   const latest = state.news[0];
   if (!latest) return null;
   // 自分が動く番のものが、ほかの知らせに埋もれないようにする
-  const news = [...state.news.filter((n) => n.toMe), ...state.news.filter((n) => !n.toMe)];
+  // 届いたばかりのタマは、上の「届いたタマ」に出ている
+  const arrived = new Set(state.tasks.filter((t) => t.deliveringFrom !== null && t.holderId === viewer.id).map((t) => t.id));
+  const items = state.news.filter((n) => !(n.toMe && arrived.has(n.taskId)));
+  if (items.length === 0) return null;
+  const news = [...items.filter((n) => n.toMe), ...items.filter((n) => !n.toMe)];
   return (
     <section className="news" aria-label="新着">
       <h2>

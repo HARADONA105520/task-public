@@ -44,6 +44,8 @@ export type Task = {
   /** いまタマを持っている人。null は未定（どちらでも） */
   holderId: number | null;
   ballSince: number;
+  /** 配達中のとき、渡した家族。持っている人が受け取ると null になる */
+  deliveringFrom: number | null;
   /** 様子を聞く家族。タマが外にある間は必ずいて、それ以外は null */
   watcherId: number | null;
   followUpOn: string | null;
@@ -64,6 +66,7 @@ export type EventType =
   | "created"
   | "repeated" // 前の回の完了で、次回分としてできた
   | "passed"
+  | "received" // 渡されたタマを、相手が受け取った
   | "comment"
   | "step_done"
   | "step_undone"
@@ -102,6 +105,7 @@ type TaskRow = {
   holder_id: number | null;
   first_holder_id: number | null;
   ball_since: number;
+  delivering_from: number | null;
   watcher_id: number | null;
   follow_up_on: string | null;
   wait_kind: WaitKind | null;
@@ -229,6 +233,18 @@ function addEvent(
     .run(taskId, type, ctx.viewerId, extra.fromId ?? null, extra.toId ?? null, extra.message ?? "", ctx.now().getTime());
 }
 
+/** 家族から家族へ渡したときだけ、相手が受け取るまで配達中にする。自分で取ったとき・未定・家族の外は確認がいらない */
+function deliveringFrom(ctx: Ctx, toId: number | null): number | null {
+  return toId !== null && toId !== ctx.viewerId && getHolder(ctx.db, toId).kind === "member" ? ctx.viewerId : null;
+}
+
+/** 受け取る人がそのタマに手を付けたら、ボタンを押していなくても受け取ったことにする。版は進めない（渡した人の編集を止めないため） */
+function receive(ctx: Ctx, task: TaskRow) {
+  if (task.delivering_from === null || task.holder_id !== ctx.viewerId) return;
+  ctx.db.prepare("UPDATE tasks SET delivering_from = NULL WHERE id = ?").run(task.id);
+  addEvent(ctx, task.id, "received", { fromId: task.holder_id, toId: task.delivering_from });
+}
+
 const rowRepeat = (row: TaskRow) => (row.repeat ? (JSON.parse(row.repeat) as Repeat) : null);
 
 /** タマが外にある間は、様子を聞く家族を必ず1人決める */
@@ -299,6 +315,8 @@ function insertTask(ctx: Ctx, input: NewTask, previous?: TaskRow): number {
     holder_id: input.holderId,
     first_holder_id: input.holderId,
     ball_since: now,
+    // 自動でできた次回分は、渡されたものではないので確認を求めない
+    delivering_from: previous ? null : deliveringFrom(ctx, input.holderId),
     watcher_id: external ? checkWatcher(db, input.watcherId) : null,
     follow_up_on: external ? input.followUpOn : null,
     wait_kind: input.waitKind,
@@ -399,6 +417,7 @@ function readTasks(db: Db, doneSince: number): Task[] {
     status: r.status,
     holderId: r.holder_id,
     ballSince: r.ball_since,
+    deliveringFrom: r.delivering_from,
     watcherId: r.watcher_id,
     followUpOn: r.follow_up_on,
     waitKind: r.wait_kind,
@@ -568,6 +587,7 @@ export const Actions = {
       return transaction(db, () => {
         const task = getFreshTask(db, args.id, args.version);
         requireOpen(task);
+        receive(ctx, task);
         const input = checkSchedule(args, task);
         const values = {
           title: input.title,
@@ -628,6 +648,8 @@ export const Actions = {
         message: message.default(""),
         followUpOn: date.nullable().default(null),
         watcherId: id.optional(),
+        /** 配達中のタマを呼び戻すとき。もう受け取られていたら止める */
+        recall: z.boolean().default(false),
         ...waitFields,
       })
       .refine((v) => (v.toId === undefined) !== (v.newExternalName === undefined), "渡し先を選んでください"),
@@ -637,17 +659,21 @@ export const Actions = {
       return transaction(db, () => {
         const task = getFreshTask(db, args.id, args.version);
         requireOpen(task);
+        // 受け取りでは版が進まないので、版だけでは行き違いに気づけない
+        if (args.recall && task.delivering_from !== viewerId) throw new UserError("相手がもう受け取っていました", "conflict");
+        receive(ctx, task);
         const toId = args.toId === undefined ? insertExternal(db, args.newExternalName as string, args.newExternalIcon) : args.toId;
         if (toId === task.holder_id) throw new UserError(toId === null ? "すでに未定です" : "すでにその人がタマを持っています");
         const external = toId !== null && getHolder(db, toId).kind === "external";
         // 未定から拾っただけ、未定に戻しただけなら、まだ「進行中」にはしない
         const status = task.status === "todo" && task.holder_id !== null && toId !== null ? "doing" : task.status;
         db.prepare(
-          `UPDATE tasks SET holder_id = ?, ball_since = ?, watcher_id = ?, follow_up_on = ?, wait_kind = ?, wait_for = ?, status = ?
+          `UPDATE tasks SET holder_id = ?, ball_since = ?, delivering_from = ?, watcher_id = ?, follow_up_on = ?, wait_kind = ?, wait_for = ?, status = ?
            WHERE id = ?`,
         ).run(
           toId,
           ctx.now().getTime(),
+          deliveringFrom(ctx, toId),
           external ? checkWatcher(db, args.watcherId ?? viewerId) : null,
           external ? args.followUpOn : null,
           args.waitKind,
@@ -658,6 +684,20 @@ export const Actions = {
         touch(ctx, task.id);
         addEvent(ctx, task.id, "passed", { fromId: task.holder_id, toId, message: args.message });
         return { toId };
+      });
+    },
+  }),
+
+  receiveTask: defineAction({
+    description: "配達中のタマを受け取る。押せるのは、いま持っていることになっている人だけ。",
+    request: z.object({ id }),
+    handler(ctx, args) {
+      const viewerId = viewer(ctx);
+      return transaction(ctx.db, () => {
+        const task = getTask(ctx.db, args.id);
+        if (task.holder_id !== viewerId) throw new UserError("このタマは、もうあなたのところにありません", "conflict");
+        receive(ctx, task);
+        return { ok: true };
       });
     },
   }),
@@ -692,8 +732,12 @@ export const Actions = {
     request: z.object({ id, message: message.min(1, "ひとことを入れてください") }),
     handler(ctx, args) {
       viewer(ctx);
-      addEvent(ctx, getTask(ctx.db, args.id).id, "comment", { message: args.message });
-      return { ok: true };
+      return transaction(ctx.db, () => {
+        const task = getTask(ctx.db, args.id);
+        receive(ctx, task);
+        addEvent(ctx, task.id, "comment", { message: args.message });
+        return { ok: true };
+      });
     },
   }),
 
@@ -710,6 +754,7 @@ export const Actions = {
         const task = getTask(ctx.db, step.task_id);
         requireOpen(task);
         checkRound(task, args.dueOn);
+        receive(ctx, task);
         if (Boolean(step.done) === args.done) return { ok: true };
         ctx.db.prepare("UPDATE steps SET done = ? WHERE id = ?").run(args.done ? 1 : 0, args.stepId);
         ctx.db
@@ -734,6 +779,7 @@ export const Actions = {
         const task = getTask(ctx.db, args.id);
         requireOpen(task);
         checkRound(task, args.dueOn);
+        receive(ctx, task);
         // 変わらないのに版を進めると、編集中の相手を止めてしまう
         if (task.status === args.status) return { ok: true };
         ctx.db.prepare("UPDATE tasks SET status = ? WHERE id = ?").run(args.status, task.id);
@@ -758,6 +804,7 @@ export const Actions = {
           return { nextDueOn: (made?.due_on ?? null) as string | null, already: true, doneBy: task.done_by };
         }
         checkRound(task, args.dueOn);
+        receive(ctx, task);
 
         const repeat = rowRepeat(task);
         const next = repeat && task.due_on ? nextOccurrence(task.due_on, repeat, todayInTokyo(ctx.now())) : null;
@@ -795,7 +842,7 @@ export const Actions = {
             task,
           );
         }
-        db.prepare("UPDATE tasks SET status = 'done', done_at = ?, done_by = ?, next_task_id = ? WHERE id = ?").run(
+        db.prepare("UPDATE tasks SET status = 'done', done_at = ?, done_by = ?, delivering_from = NULL, next_task_id = ? WHERE id = ?").run(
           ctx.now().getTime(),
           viewerId,
           nextId,
@@ -817,6 +864,7 @@ export const Actions = {
       return transaction(db, () => {
         const task = getFreshTask(db, args.id, args.version);
         requireOpen(task);
+        receive(ctx, task);
         const repeat = rowRepeat(task);
         if (!repeat || !task.due_on) throw new UserError("繰り返しのタスクではありません");
         const next = nextOccurrence(task.due_on, repeat, todayInTokyo(ctx.now()));
@@ -966,6 +1014,8 @@ function insertSamples(ctx: Ctx, [a, b]: [number, number], externals: number[], 
         ? { unit: "week", every: 1, anchorDay: dayOfMonth(task.dueOn as string), weekdays: [], nth: null, until: null, remaining: null, ...repeat }
         : null,
     });
+    // 見本では、ひとことを添えたものだけを配達中にする
+    if (!task.message) ctx.db.prepare("UPDATE tasks SET delivering_from = NULL WHERE id = ?").run(taskId);
     if (doneSteps > 0) {
       ctx.db.prepare("UPDATE steps SET done = 1 WHERE task_id = ? AND sort < ?").run(taskId, doneSteps);
       ctx.db.prepare("UPDATE tasks SET status = 'doing' WHERE id = ?").run(taskId);

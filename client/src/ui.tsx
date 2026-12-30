@@ -79,8 +79,15 @@ export function WaitChip({ task }: { task: Task }) {
   return <span className="wait">⏳ {kind}{task.waitFor && `：${task.waitFor}`}</span>;
 }
 
+/** 渡したタマを、相手が受け取ったかどうか */
+export function DeliveryChip({ task }: { task: Task }) {
+  const { viewer, holderOf } = useApp();
+  if (task.deliveringFrom === null) return null;
+  return <span className="delivery-chip">📦 {task.holderId === viewer.id ? `${holderOf(task.deliveringFrom)?.name}から届いています` : "配達中（まだ受け取っていません）"}</span>;
+}
+
 export function TaskCard({ task, showHolder = false }: { task: Task; showHolder?: boolean }) {
-  const { state, viewer, openTask, holderOf, complete, pass } = useApp();
+  const { state, viewer, openTask, holderOf, complete, pass, receive } = useApp();
   const stuck = stuckDays(task.ballSince, state.today);
   const holder = holderOf(task.holderId);
   const nextStep = task.steps.find((s) => !s.done);
@@ -102,6 +109,7 @@ export function TaskCard({ task, showHolder = false }: { task: Task; showHolder?
             {!done && stuck !== null && <span>🐌 {stuck}日そのまま</span>}
             {done && <span>✓ {holderOf(task.doneBy)?.name}が完了</span>}
           </span>
+          {!done && <DeliveryChip task={task} />}
           {!done && <WaitChip task={task} />}
           {!done && watcher && (
             <span className={needsFollowUp ? "follow follow-now" : "follow"}>
@@ -119,11 +127,13 @@ export function TaskCard({ task, showHolder = false }: { task: Task; showHolder?
               {nextStep && <span className="next-step">👉 {holderOf(nextStep.holderId)?.icon} {nextStep.title}</span>}
             </span>
           )}
-          {task.holderId === viewer.id ? (
+          {task.deliveringFrom !== null && task.holderId === viewer.id ? (
+            <button type="button" className="btn btn-small" onClick={() => receive(task)}>📦 受け取る</button>
+          ) : task.holderId === viewer.id ? (
             <button type="button" className="btn btn-small" onClick={() => openTask(task.id)}>渡す</button>
           ) : (
-            <button type="button" className="btn btn-small" onClick={() => pass(task, { toId: viewer.id })}>
-              {task.holderId === null ? "🙋 わたしが持つ" : "🙌 受け取る"}
+            <button type="button" className="btn btn-small" onClick={() => pass(task, { toId: viewer.id, recall: task.deliveringFrom === viewer.id })}>
+              {task.holderId === null ? "🙋 わたしが持つ" : task.deliveringFrom === viewer.id ? "↩️ 呼び戻す" : "🙌 受け取る"}
             </button>
           )}
           {!nextStep && (

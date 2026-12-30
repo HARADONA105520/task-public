@@ -1,6 +1,8 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { addDays, todayInTokyo, weekday } from "../../shared/dates.ts";
 import type { Holder, Task } from "./api.ts";
+import { DEFAULT_TASK_ICON } from "../../shared/icons.ts";
+import { Courier } from "./Courier.tsx";
 import { alertsOf } from "../../shared/alerts.ts";
 import { dueInfo } from "./format.ts";
 import { useApp } from "./store.ts";
@@ -10,7 +12,7 @@ const BUSY = 6;
 
 /** 誰がどのタマを持っているかを、絵で見せる場所。タマを押すと詳細が開く */
 export function Court({ tasks }: { tasks: Task[] }) {
-  const { state, viewer, partner, holderOf, openTask, ballClass, paused } = useApp();
+  const { state, viewer, partner, holderOf, openTask, ballClass, categoryOf, courierOf, paused } = useApp();
   const ref = useRef<HTMLElement>(null);
   useFlyingBalls(ref, paused);
 
@@ -26,10 +28,18 @@ export function Court({ tasks }: { tasks: Task[] }) {
             className={`court-ball ${alerts.includes("over") ? "is-over" : alerts.length > 0 ? "is-soon" : ""}`}
             data-ball={t.id}
             title={showOwner ? `${t.title}（${holderOf(t.holderId)?.name}）` : t.title}
-            aria-label={`${t.title}、${holderOf(t.holderId)?.name ?? "未定"}${due}`}
+            aria-label={`${t.title}、${holderOf(t.holderId)?.name ?? "未定"}${t.deliveringFrom === null ? "" : "へ配達中"}${due}`}
             onClick={() => openTask(t.id)}
           >
-            <TaskBall task={t} />
+            {t.deliveringFrom === null ? (
+              <TaskBall task={t} />
+            ) : (
+              // 自分は左、相手は右にいるので、届け先のほうを向かせる
+              <Courier
+                who={courierOf(t.deliveringFrom)} pose="run" left={t.holderId === viewer.id}
+                ball={ballClass(holderOf(t.holderId))} icon={categoryOf(t.categoryId)?.icon ?? DEFAULT_TASK_ICON}
+              />
+            )}
             {showOwner && <span className="court-owner" aria-hidden="true">{holderOf(t.holderId)?.icon}</span>}
           </button>
         );
@@ -37,7 +47,7 @@ export function Court({ tasks }: { tasks: Task[] }) {
     </span>
   );
   const player = (holder: Holder) => {
-    const items = tasks.filter((t) => t.holderId === holder.id);
+    const items = tasks.filter((t) => t.holderId === holder.id && t.deliveringFrom === null);
     const mood = items.length === 0 ? "💤" : items.length >= BUSY ? "💦" : null;
     return (
       <div className="player">
@@ -51,6 +61,8 @@ export function Court({ tasks }: { tasks: Task[] }) {
     );
   };
 
+  const delivering = tasks.filter((t) => t.deliveringFrom !== null);
+
   // 今週（日曜から）完了したタマをためるビン
   const weekStart = addDays(state.today, -weekday(state.today));
   const done = state.tasks
@@ -62,6 +74,12 @@ export function Court({ tasks }: { tasks: Task[] }) {
       <div className="pitch">
         {player(viewer)}
         {player(partner)}
+        {delivering.length > 0 && (
+          <div className="road">
+            <span className="player-name">📦 配達中</span>
+            {balls(delivering)}
+          </div>
+        )}
         <div className="pitch-free">
           <span className="player-name">❔ どちらでも</span>
           {balls(tasks.filter((t) => t.holderId === null))}

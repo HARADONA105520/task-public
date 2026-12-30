@@ -1,6 +1,6 @@
 // DBの形。Muse の Space へ移すときは、これを Drizzle の sqliteTable に書き写す（docs/design.md）。
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const TASKS_COLUMNS = `
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -18,6 +18,7 @@ const TASKS_COLUMNS = `
   holder_id INTEGER REFERENCES holders(id),                 -- いまタマを持っている人。NULL = 未定（どちらでも）
   first_holder_id INTEGER REFERENCES holders(id),           -- 繰り返しの次回分は、この人から始まる
   ball_since INTEGER NOT NULL,
+  delivering_from INTEGER REFERENCES holders(id),           -- 配達中のとき、渡した家族。NULL = 受け取り済みか、確認がいらない
   watcher_id INTEGER REFERENCES holders(id),                -- 外にタマがある間、様子を聞く家族。外にある間は必ずいる
   follow_up_on TEXT,                                        -- 外にタマがある間、様子を聞く日
   wait_kind TEXT,                                           -- shared/waits.ts
@@ -136,6 +137,11 @@ DROP TABLE events;
 ALTER TABLE events_new RENAME TO events;
 CREATE INDEX events_task ON events(task_id, id);
 UPDATE holders SET seen_event_id = (SELECT coalesce(MAX(id), 0) FROM events);
+`;
+
+/** 版3のDBを、版4（配達中）にする。それまでに渡したタマは、受け取り済みとして扱う */
+export const MIGRATE_3_TO_4 = `
+ALTER TABLE tasks ADD COLUMN delivering_from INTEGER REFERENCES holders(id);
 `;
 
 export const DEFAULT_CATEGORIES = [

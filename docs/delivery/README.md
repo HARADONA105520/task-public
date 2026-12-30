@@ -1,9 +1,8 @@
-# 実装案：配達中と受け取りの確認
+# 配達中と受け取りの確認
 
-渡したタマを相手が受け取るまで「配達中」にし、忍びのミュズ丸とくのまるが届ける案です。まだ本体には入れていません。
+渡したタマは、相手が受け取るまで「配達中」になり、忍びのミュズ丸とくのまるが届けます。
 
-- [motion.html](motion.html)：動きの見本。ブラウザーで開くだけで見られます
-- [delivery.patch](delivery.patch)：動く実装とテスト。リポジトリの一番上で `git apply docs/delivery/delivery.patch` とすると入ります
+動きの見本は [motion.html](motion.html) です。ブラウザーで開くだけで見られます。
 
 ## 決まり
 
@@ -17,11 +16,13 @@
 | 知らせ | 受け取ると、渡した人の新着に「〇〇が受け取りました」と出る。朝のまとめでは、受け取る人にはその日から、渡した人には翌日から、受け取られていないタマを知らせる |
 | 編集とのぶつかり | 受け取りでは `version` を進めない。渡した人が編集中でも、保存は止まらない |
 
-## 変わるところ
+## 実装した場所
+
+Space へ移すときは、ここにあるものを足します。
 
 | 場所 | 内容 |
 |---|---|
-| DB | `tasks.delivering_from`（渡した家族の id。null なら受け取り済みか、確認がいらない）を1列足す。Drizzle では `integer("delivering_from").references(() => holders.id)`。前からあるタマは null のままでよい |
+| DB | `tasks.delivering_from`（渡した家族の id。null なら受け取り済みか、確認がいらない）の1列。DBは版4になり、版3からは自動で直る。Drizzle では `integer("delivering_from").references(() => holders.id)`。前からあるタマは null のままでよい |
 | 操作 | `receiveTask({ id })` を足す。`passTask` に `recall`（呼び戻すときだけ true）を足し、もう受け取られていたら `conflict` にする（受け取りでは版が進まないため）。`passTask` と `createTask` で印を付け、`completeTask` で消す。ほかの操作は、最初に `receive(ctx, task)` を呼ぶ |
 | 履歴 | `received`（`from_id` が受け取った人、`to_id` が渡した人）を足す |
 | 新着 | `received` は渡した人にだけ出す。受け取った・呼び戻された・終わったタマの「届きました」は出さない。朝のまとめの `count` には、受け取り待ちも数える |
