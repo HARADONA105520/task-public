@@ -71,11 +71,10 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
               type="button"
               className={`cal-day ${mode === "month" && d.slice(0, 7) !== selected.slice(0, 7) ? "cal-other" : ""} ${d === state.today ? "cal-today" : ""}`}
               aria-pressed={d === selected}
-              aria-label={`${dateLabel(d)} ${items.length}件${d === selected ? "。もう一度押すと、この日が期限のタスクを追加" : ""}`}
-              onClick={() => (d === selected ? onAdd(d) : setSelected(d))}
+              aria-label={`${dateLabel(d)} ${items.length}件`}
+              onClick={() => setSelected(d)}
             >
               <span className="cal-date num">{Number(d.slice(8))}</span>
-              {d === selected && <span className="cal-add" aria-hidden="true">＋</span>}
               {items.slice(0, max).map(({ key, task, kind }) => (
                 <span
                   key={key}
@@ -90,12 +89,10 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
           );
         })}
       </div>
-      <p className="hint">👟 やる日　👂 様子を聞く日　👉 手順の期限　ほかの絵は期限（カテゴリ）。日付を2回押すと追加できます</p>
+      <button type="button" className="btn btn-primary cal-add" onClick={() => onAdd(selected)}>＋ {dateLabel(selected)}にタスクを追加</button>
+      <p className="hint">👟 やる日　👂 様子を聞く日　👉 手順の期限　ほかの絵は期限（カテゴリ）</p>
       <section className="group">
-        <h2>
-          {dateLabel(selected)}
-          <button type="button" className="btn btn-small" onClick={() => onAdd(selected)}>＋ この日で追加</button>
-        </h2>
+        <h2>{dateLabel(selected)}</h2>
         {selectedEntries.length === 0 && <p className="empty">☀️ この日の予定はありません</p>}
         <div className="grid">
           {currentTasks.map((task) => (

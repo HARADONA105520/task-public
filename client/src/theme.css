@@ -291,9 +291,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .cal-date { align-self: flex-start; font-size: 13px; min-width: 24px; line-height: 24px; text-align: center; border-radius: 12px; }
 .cal-today .cal-date { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .cal-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
-.cal-day { position: relative; }
-.cal-add { position: absolute; top: 2px; right: 5px; color: var(--accent); font-weight: 700; }
-.cal + .hint { margin: -14px 0 16px; }
+.cal-add { display: block; width: 100%; max-width: 420px; margin: -10px auto 12px; }
 .day-kinds { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 14px; font-weight: 700; margin-bottom: 4px; }
 .cal-item { height: 20px; border-radius: 10px; font-size: 12px; line-height: 20px; text-align: center; }
 .cal-item > span { display: none; }
