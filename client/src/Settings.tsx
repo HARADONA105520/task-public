@@ -39,17 +39,21 @@ function HolderRow({ holder }: { holder: Holder }) {
   const taken = state.holders.find((h) => h.kind === "member" && h.id !== holder.id)?.icon;
   const [name, setName] = useState(holder.name);
   const [icon, setIcon] = useState(holder.icon);
-  const changed = name !== holder.name || icon !== holder.icon;
+  const [contact, setContact] = useState(holder.contact);
+  const changed = name !== holder.name || icon !== holder.icon || contact !== holder.contact;
   return (
     <form
       className="setting-row"
       onSubmit={(e) => {
         e.preventDefault();
-        void run("saveHolder", { id: holder.id, name, icon }, "保存しました");
+        void run("saveHolder", { id: holder.id, name, icon, contact }, "保存しました");
       }}
     >
       <IconPicker icons={holder.kind === "member" ? MEMBER_ICONS.filter((i) => i !== taken) : EXTERNAL_ICONS} value={icon} onChange={setIcon} label={`${holder.name}の絵文字`} />
       <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} aria-label={`${holder.name}の名前`} />
+      {holder.kind === "external" && (
+        <input className="setting-contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={200} placeholder="電話番号・URL（任意）" aria-label={`${holder.name}の連絡先`} />
+      )}
       {changed && <button type="submit" className="btn btn-small btn-primary">保存</button>}
       {holder.kind === "external" && !changed && (
         <button type="button" className="btn btn-quiet" onClick={() => run("archiveHolder", { id: holder.id }, "選択肢から外しました")}>外す</button>

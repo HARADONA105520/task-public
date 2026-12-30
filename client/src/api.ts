@@ -5,7 +5,7 @@ import { send } from "#transport";
 import type { z } from "zod";
 import type { Actions } from "../../server/src/actions.ts";
 
-export type { Category, Holder, Step, Task, TaskEvent } from "../../server/src/actions.ts";
+export type { Category, Holder, Link, Step, Task, TaskEvent } from "../../server/src/actions.ts";
 
 type ActionMap = typeof Actions;
 export type ActionName = keyof ActionMap;

@@ -3,7 +3,7 @@
 // お試し版ではブラウザーの中でも動くので、Node の機能はここで使わない（db-node.ts に分けてある）。
 
 import type { z } from "zod";
-import { MIGRATE_1_TO_2, SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
+import { MIGRATE_1_TO_2, MIGRATE_2_TO_3, SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
 
 type Param = string | number | null;
 type Row = Record<string, unknown>;
@@ -44,17 +44,23 @@ export class UserError extends Error {
   }
 }
 
-/** 外部キーを有効にし、新しいDBなら表を作る。古い版のDBなら新しい形に直す */
+/** 新しいDBなら表を作る。古い版のDBなら新しい形に直す。最後に外部キーを有効にする */
 export function prepareDb(db: Db) {
-  db.exec("PRAGMA foreign_keys = ON;");
   const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  // 表を作り直す間は、外部キーの検査を止める（トランザクションの中では切り替えられない）
+  db.exec("PRAGMA foreign_keys = OFF;");
   if (version === 0) {
     transaction(db, () => db.exec(`${SCHEMA_SQL}; PRAGMA user_version = ${SCHEMA_VERSION};`));
-  } else if (version === 1) {
-    transaction(db, () => db.exec(`${MIGRATE_1_TO_2}; PRAGMA user_version = 2;`));
+  } else if (version === 1 || version === 2) {
+    transaction(db, () => {
+      if (version === 1) db.exec(MIGRATE_1_TO_2);
+      db.exec(`${MIGRATE_2_TO_3}; PRAGMA user_version = 3;`);
+      if (db.prepare("PRAGMA foreign_key_check").get()) throw new Error("DBを新しい形に直せませんでした");
+    });
   } else if (version !== SCHEMA_VERSION) {
     throw new Error(`DBのバージョン(${version})が、アプリの想定(${SCHEMA_VERSION})と違います`);
   }
+  db.exec("PRAGMA foreign_keys = ON;");
 }
 
 export function transaction<T>(db: Db, fn: () => T): T {

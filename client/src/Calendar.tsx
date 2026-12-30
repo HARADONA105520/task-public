@@ -6,7 +6,14 @@ import { dateLabel } from "./format.ts";
 import { useApp } from "./store.ts";
 import { TaskCard } from "./ui.tsx";
 
-type Entry = { task: Task; upcoming: boolean };
+const KINDS = {
+  due: { icon: "🏁", label: "期限" },
+  do: { icon: "👟", label: "やる日" },
+  follow: { icon: "👂", label: "様子を聞く日" },
+  step: { icon: "👉", label: "手順の期限" },
+  upcoming: { icon: "🔁", label: "繰り返しの予定" },
+} as const;
+type Entry = { key: string; task: Task; kind: keyof typeof KINDS; note?: string };
 
 export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
   const { state, holderOf, categoryOf, ballClass } = useApp();
@@ -25,17 +32,21 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
   const entries = new Map<string, Entry[]>();
   const add = (date: string, entry: Entry) => entries.set(date, [...(entries.get(date) ?? []), entry]);
   for (const task of state.tasks) {
-    if (!task.dueOn) continue;
-    add(task.dueOn, { task, upcoming: false });
-    if (task.repeat && task.status !== "done") {
-      for (const date of futureOccurrences(task.dueOn, task.repeat, from, end)) add(date, { task, upcoming: true });
-    }
+    const entry = (kind: Entry["kind"], note?: string, no = 0): Entry => ({ key: `${task.id}-${kind}-${no}`, task, kind, ...(note && { note }) });
+    if (task.dueOn) add(task.dueOn, entry("due"));
+    if (task.status === "done") continue;
+    if (task.doOn && task.doOn !== task.dueOn) add(task.doOn, entry("do"));
+    if (task.followUpOn) add(task.followUpOn, entry("follow", holderOf(task.watcherId)?.name));
+    for (const s of task.steps) if (s.dueOn && !s.done) add(s.dueOn, entry("step", s.title, s.id));
+    if (task.dueOn && task.repeat) for (const date of futureOccurrences(task.dueOn, task.repeat, from, end)) add(date, entry("upcoming"));
   }
 
   const move = (sign: 1 | -1) => setSelected(mode === "month" ? addMonths(first, sign) : addDays(selected, sign * 7));
   const [year, month] = selected.split("-").map(Number);
   const selectedEntries = entries.get(selected) ?? [];
-  const upcoming = selectedEntries.filter((e) => e.upcoming);
+  const upcoming = selectedEntries.filter((e) => e.kind === "upcoming");
+  const current = selectedEntries.filter((e) => e.kind !== "upcoming");
+  const currentTasks = [...new Set(current.map((e) => e.task))];
 
   return (
     <>
@@ -60,16 +71,17 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
               type="button"
               className={`cal-day ${mode === "month" && d.slice(0, 7) !== selected.slice(0, 7) ? "cal-other" : ""} ${d === state.today ? "cal-today" : ""}`}
               aria-pressed={d === selected}
-              aria-label={`${dateLabel(d)} ${items.length}件`}
-              onClick={() => setSelected(d)}
+              aria-label={`${dateLabel(d)} ${items.length}件${d === selected ? "。もう一度押すと、この日が期限のタスクを追加" : ""}`}
+              onClick={() => (d === selected ? onAdd(d) : setSelected(d))}
             >
               <span className="cal-date num">{Number(d.slice(8))}</span>
-              {items.slice(0, max).map(({ task, upcoming }) => (
+              {d === selected && <span className="cal-add" aria-hidden="true">＋</span>}
+              {items.slice(0, max).map(({ key, task, kind }) => (
                 <span
-                  key={task.id}
-                  className={`cal-item ${ballClass(holderOf(task.holderId))} ${upcoming ? "cal-upcoming" : ""} ${task.status === "done" ? "cal-done" : ""}`}
+                  key={key}
+                  className={`cal-item ${ballClass(holderOf(kind === "follow" ? task.watcherId : task.holderId))} ${kind === "upcoming" ? "cal-upcoming" : ""} ${task.status === "done" ? "cal-done" : ""}`}
                 >
-                  {categoryOf(task.categoryId)?.icon ?? DEFAULT_TASK_ICON}
+                  {kind === "due" || kind === "upcoming" ? (categoryOf(task.categoryId)?.icon ?? DEFAULT_TASK_ICON) : KINDS[kind].icon}
                   <span>{task.title}</span>
                 </span>
               ))}
@@ -78,16 +90,26 @@ export function Calendar({ onAdd }: { onAdd: (dueOn: string) => void }) {
           );
         })}
       </div>
+      <p className="hint">👟 やる日　👂 様子を聞く日　👉 手順の期限　ほかの絵は期限（カテゴリ）。日付を2回押すと追加できます</p>
       <section className="group">
         <h2>
-          {dateLabel(selected)}が期限
-          <button type="button" className="btn btn-small" onClick={() => onAdd(selected)}>この日で追加</button>
+          {dateLabel(selected)}
+          <button type="button" className="btn btn-small" onClick={() => onAdd(selected)}>＋ この日で追加</button>
         </h2>
-        {selectedEntries.length === 0 && <p className="empty">☀️ この日が期限のタスクはありません</p>}
+        {selectedEntries.length === 0 && <p className="empty">☀️ この日の予定はありません</p>}
         <div className="grid">
-          {selectedEntries.filter((e) => !e.upcoming).map((e) => <TaskCard key={e.task.id} task={e.task} showHolder />)}
+          {currentTasks.map((task) => (
+            <div key={task.id}>
+              <p className="day-kinds">
+                {current.filter((e) => e.task === task).map((e) => (
+                  <span key={e.key}>{KINDS[e.kind].icon} {KINDS[e.kind].label}{e.note && `：${e.note}`}</span>
+                ))}
+              </p>
+              <TaskCard task={task} showHolder />
+            </div>
+          ))}
         </div>
-        {upcoming.map((e) => <p key={e.task.id} className="upcoming">🔁 {e.task.title}（繰り返しの予定）</p>)}
+        {upcoming.map((e) => <p key={e.key} className="upcoming">🔁 {e.task.title}（繰り返しの予定）</p>)}
       </section>
     </>
   );

@@ -15,7 +15,7 @@ const POLL_MS = 10_000;
 const VIEWER_KEY = "tama-doko:viewer";
 
 /** 画面いっぱいに出す演出 */
-export type Show = { type: "pass"; fromId: number; toId: number } | { type: "done"; holderId: number };
+export type Show = { type: "pass"; fromId: number | null; toId: number | null } | { type: "done"; holderId: number };
 
 export type Toast = { message: string; tone: "ok" | "error"; undo?: () => void };
 
@@ -32,13 +32,14 @@ export function useStore() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [savedViewer, setSavedViewer] = useState(readViewer);
+  const [allDone, setAllDone] = useState(false);
   const requestNo = useRef(0);
   const inFlight = useRef(new Set<string>());
 
   const refresh = useCallback(async () => {
     const no = ++requestNo.current;
     try {
-      const next = await callAction(null, "getState", {});
+      const next = await callAction(savedViewer, "getState", { allDone });
       // 遅れて届いた古い返事で、新しい表示を戻さない
       if (no === requestNo.current) {
         setState(next);
@@ -47,7 +48,7 @@ export function useStore() {
     } catch (error) {
       if (no === requestNo.current) setLoadError(error instanceof ApiError ? error.message : "読み込めませんでした");
     }
-  }, []);
+  }, [savedViewer, allDone]);
 
   useEffect(() => {
     void refresh();
@@ -102,7 +103,7 @@ export function useStore() {
     [viewerId, refresh],
   );
 
-  return { state, loadError, toast, setToast, viewer, chooseViewer, run };
+  return { state, loadError, toast, setToast, viewer, chooseViewer, run, allDone, showAllDone: () => setAllDone(true) };
 }
 
 export type Store = ReturnType<typeof useStore>;
@@ -124,6 +125,9 @@ export type AppContext = {
   /** タマを渡す。うまくいったら true */
   pass: (task: Task, args: Omit<ActionArgs<"passTask">, "id" | "version">) => Promise<boolean>;
   remove: (task: Task) => Promise<void>;
+  /** 60日より前に完了したタスクも読み込んでいるか */
+  allDone: boolean;
+  showAllDone: () => void;
   /** ダイアログが開いている間は、後ろの動きを止めておく */
   paused: boolean;
 };

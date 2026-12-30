@@ -31,11 +31,11 @@ export function ShowView({ show, onEnd }: { show: Show; onEnd: () => void }) {
     return (
       <div className="show" aria-hidden="true">
         <div className="show-pass">
-          <span className="show-face">{from?.icon}</span>
+          <span className="show-face">{from?.icon ?? "❔"}</span>
           <span className="show-path">
             <span className={`show-ball ${ballClass(to)}`} />
           </span>
-          <span className="show-face show-catch">{to?.icon}</span>
+          <span className="show-face show-catch">{to?.icon ?? "❔"}</span>
         </div>
       </div>
     );

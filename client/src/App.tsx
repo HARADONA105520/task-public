@@ -2,7 +2,8 @@ import { resetDemo } from "#transport";
 import { useEffect, useRef, useState } from "react";
 import { Board } from "./Board.tsx";
 import { Calendar } from "./Calendar.tsx";
-import { dateLabel, alertsOf } from "./format.ts";
+import { alertsOf, concerns } from "../../shared/alerts.ts";
+import { dateLabel } from "./format.ts";
 import { List } from "./List.tsx";
 import { ShowView } from "./ShowView.tsx";
 import { Settings } from "./Settings.tsx";
@@ -17,7 +18,7 @@ const TABS = [
   { key: "calendar", icon: "📅", label: "カレンダー" },
 ] as const;
 
-type Panel = { type: "task"; id: number } | { type: "edit"; id: number; loadedAt: number } | { type: "new"; dueOn?: string } | { type: "settings" };
+type Panel = { type: "task"; id: number } | { type: "edit"; id: number; loadedAt: number } | { type: "new"; dueOn?: string | undefined } | { type: "settings" };
 
 export function App() {
   const store = useStore();
@@ -92,12 +93,16 @@ function ToastView({ store: { toast, setToast } }: { store: Store }) {
 }
 
 function Main({ store, state, viewer }: { store: Store; state: AppContext["state"]; viewer: AppContext["viewer"] }) {
-  const { run, setToast, chooseViewer } = store;
+  const { run, setToast, chooseViewer, allDone, showAllDone } = store;
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("board");
+  const openTab = (key: typeof tab) => {
+    setTab(key);
+    scrollTo(0, 0);
+  };
   const [panel, setPanel] = useState<Panel | null>(null);
   const [show, setShow] = useState<(Show & { no: number }) | null>(null);
   const play = (next: Show) => setShow({ ...next, no: Date.now() });
-  const [passedTo, setPassedTo] = useState<number | null>(null);
+  const [passed, setPassed] = useState("");
   const removing = useRef(false);
   useDoubleTapGuard();
   // ダイアログを開くと後ろの「取り消す」は押せなくなるので、お知らせごと片づける。演出も、閉じたあとに出直さないように止める
@@ -120,7 +125,7 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
     openTask: (id) => setPanel({ type: "task", id }),
     holderOf: (id) => state.holders.find((h) => h.id === id),
     categoryOf: (id) => state.categories.find((c) => c.id === id),
-    ballClass: (h) => (h?.kind === "member" ? (h.id === members[0]?.id ? "ball-1" : "ball-2") : "ball-ext"),
+    ballClass: (h) => (!h ? "ball-none" : h.kind === "member" ? (h.id === members[0]?.id ? "ball-1" : "ball-2") : "ball-ext"),
     complete: async (id) => {
       const result = await run("completeTask", { id });
       if (!result) return false;
@@ -136,7 +141,8 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
       const result = await run("passTask", { ...args, id: task.id, version: task.version });
       if (!result) return false;
       play({ type: "pass", fromId: task.holderId, toId: result.toId });
-      setPassedTo(result.toId);
+      const to = state.holders.find((h) => h.id === result.toId)?.name ?? args.newExternalName;
+      setPassed(result.toId === null ? "タマを未定に戻しました" : `タマを${to}に渡しました`);
       return true;
     },
     remove: async (task) => {
@@ -146,14 +152,14 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
       if (result) close();
     },
     paused: panel !== null,
+    allDone,
+    showAllDone,
   };
 
   // 自分が動く番のお知らせの数を、タブの見出しにも出す
-  const mine = state.tasks.filter(
-    (t) => (t.holderId === viewer.id || t.watcherId === viewer.id) && alertsOf(t, state.today).length > 0,
-  ).length;
+  const mine = state.tasks.filter((t) => concerns(t, viewer.id) && alertsOf(t, state.now).length > 0).length;
   useEffect(() => {
-    document.title = mine > 0 ? `(${mine}) タマどこ` : "タマどこ";
+    document.title = mine > 0 ? `タマどこ（お知らせ${mine}件）` : "タマどこ";
   }, [mine]);
 
   const panelTask = panel && "id" in panel ? state.tasks.find((t) => t.id === panel.id) : undefined;
@@ -170,8 +176,9 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
         <Logo />
         <nav className="tabs">
           {TABS.map((t) => (
-            <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => setTab(t.key)}><span aria-hidden="true">{t.icon}</span> {t.label}</button>
+            <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => openTab(t.key)}><span aria-hidden="true">{t.icon}</span> {t.label}</button>
           ))}
+          <button type="button" className="add" onClick={() => setPanel({ type: "new" })}><span aria-hidden="true">＋</span> 追加</button>
         </nav>
         <div className="top-right">
           <label className="viewer">
@@ -188,9 +195,8 @@ function Main({ store, state, viewer }: { store: Store; state: AppContext["state
         {tab === "list" && <List />}
         {tab === "calendar" && <Calendar onAdd={(dueOn) => setPanel({ type: "new", dueOn })} />}
       </main>
-      <button type="button" className="fab" onClick={() => setPanel({ type: "new" })}>＋ タスク</button>
 
-      <p className="sr-only" role="status">{passedTo !== null && `タマを${context.holderOf(passedTo)?.name}に渡しました`}</p>
+      <p className="sr-only" role="status">{passed}</p>
       {show && !panel && <ShowView key={show.no} show={show} onEnd={() => setShow(null)} />}
       {panel?.type === "settings" && <Settings onClose={close} />}
       {panel?.type === "new" && <TaskForm onClose={close} {...(panel.dueOn && { dueOn: panel.dueOn })} />}

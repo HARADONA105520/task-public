@@ -1,7 +1,8 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { addDays, todayInTokyo, weekday } from "../../shared/dates.ts";
 import type { Holder, Task } from "./api.ts";
-import { alertsOf, dueInfo } from "./format.ts";
+import { alertsOf } from "../../shared/alerts.ts";
+import { dueInfo } from "./format.ts";
 import { useApp } from "./store.ts";
 import { TaskBall } from "./ui.tsx";
 
@@ -16,8 +17,8 @@ export function Court({ tasks }: { tasks: Task[] }) {
   const balls = (items: Task[], showOwner = false) => (
     <span className="balls">
       {items.map((t) => {
-        const alerts = alertsOf(t, state.today);
-        const due = t.dueOn ? `、${dueInfo(t.dueOn, state.today).label}` : "";
+        const alerts = alertsOf(t, state.now);
+        const due = t.dueOn ? `、${dueInfo(t.dueOn, t.dueTime, state.now).label}` : "";
         return (
           <button
             key={t.id}
@@ -25,7 +26,7 @@ export function Court({ tasks }: { tasks: Task[] }) {
             className={`court-ball ${alerts.includes("over") ? "is-over" : alerts.length > 0 ? "is-soon" : ""}`}
             data-ball={t.id}
             title={showOwner ? `${t.title}（${holderOf(t.holderId)?.name}）` : t.title}
-            aria-label={`${t.title}、${holderOf(t.holderId)?.name}${due}`}
+            aria-label={`${t.title}、${holderOf(t.holderId)?.name ?? "未定"}${due}`}
             onClick={() => openTask(t.id)}
           >
             <TaskBall task={t} />
@@ -61,6 +62,10 @@ export function Court({ tasks }: { tasks: Task[] }) {
       <div className="pitch">
         {player(viewer)}
         {player(partner)}
+        <div className="pitch-free">
+          <span className="player-name">❔ どちらでも</span>
+          {balls(tasks.filter((t) => t.holderId === null))}
+        </div>
       </div>
       <div className="pitch-out">
         <span className="player-name">🌳 家族の外</span>
